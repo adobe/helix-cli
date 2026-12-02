@@ -1,3 +1,10 @@
+## [16.22.31](https://github.com/adobe/helix-cli/compare/v16.22.30...v16.22.31) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** update dependency glob to v14.0.6 [security] ([#2844](https://github.com/adobe/helix-cli/issues/2844)) ([0792b24](https://github.com/adobe/helix-cli/commit/0792b24cb81e0d63cd362cc859f762b557f4347c))
+
 ## [16.22.30](https://github.com/adobe/helix-cli/compare/v16.22.29...v16.22.30) (2026-11-29)
 
 
