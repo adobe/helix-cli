@@ -1,3 +1,10 @@
+## [16.22.34](https://github.com/adobe/helix-cli/compare/v16.22.33...v16.22.34) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update external fixes ([#2847](https://github.com/adobe/helix-cli/issues/2847)) ([c7e6a29](https://github.com/adobe/helix-cli/commit/c7e6a2931b8faedbe55a6af1bcb8fcc41bfbc60d))
+
 ## [16.22.33](https://github.com/adobe/helix-cli/compare/v16.22.32...v16.22.33) (2026-12-06)
 
 
