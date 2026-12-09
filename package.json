@@ -1,6 +1,6 @@
 {
   "name": "@adobe/aem-cli",
-  "version": "16.22.34",
+  "version": "16.22.35",
   "description": "AEM CLI",
   "main": "index.js",
   "type": "module",
