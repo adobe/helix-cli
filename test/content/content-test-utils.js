@@ -125,12 +125,12 @@ export function createDaClientClass(opts = {}) {
     return opts.remoteLastModified !== undefined ? opts.remoteLastModified : null;
   };
 
-  DaClientMock.prototype.putSource = async function putSource(org, site, daPath) {
+  DaClientMock.prototype.putSource = async function putSource(org, site, daPath, buffer) {
     if (opts.putFails) {
       throw new Error(`PUT failed for ${daPath}`);
     }
     if (opts.onPut) {
-      opts.onPut(daPath);
+      opts.onPut(daPath, buffer);
     }
     return {};
   };

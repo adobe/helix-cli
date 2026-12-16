@@ -79,7 +79,7 @@ export function getBranch(dir) {
 
 export function clearHelixEnv() {
   const deleted = {};
-  Object.keys(process.env).filter((key) => key.startsWith(('AEM_'))).forEach((key) => {
+  Object.keys(process.env).filter((key) => key.startsWith('AEM_') && key !== 'AEM_STUDIO_HOME').forEach((key) => {
     deleted[key] = process.env[key];
     delete process.env[key];
   });

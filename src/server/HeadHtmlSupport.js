@@ -86,13 +86,15 @@ export default class HeadHtmlSupport {
   }) {
     this.remoteHtml = '';
     this.remoteDom = null;
-    this.remoteStatus = 0;
+    this.remoteStatus = proxyUrl ? 0 : 404;
     this.localHtml = '';
     this.localStatus = 0;
     this.cookie = '';
     this.siteToken = siteToken;
-    this.url = new URL(proxyUrl);
-    this.url.pathname = '/head.html';
+    this.url = proxyUrl ? new URL(proxyUrl) : null;
+    if (this.url) {
+      this.url.pathname = '/head.html';
+    }
     this.filePath = resolve(directory, 'head.html');
     this.allowInsecure = allowInsecure;
     this.log = log;
@@ -154,7 +156,7 @@ export default class HeadHtmlSupport {
     if (!this.localStatus) {
       await this.loadLocal();
     }
-    if (!this.remoteStatus) {
+    if (this.url && !this.remoteStatus) {
       await this.loadRemote();
     }
     this.isModified = this.localStatus === 200

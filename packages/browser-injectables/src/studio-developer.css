@@ -1,0 +1,45 @@
+/* Developer tools inherit the Studio type, color, focus and spacing tokens. */
+.developer-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.developer-workspace[hidden] { display: none; }
+.developer-active .developer-host > :not(.developer-workspace, .resize-handle) { display: none; }
+.developer-menu { display: flex; flex-direction: column; gap: var(--space-xs); }
+.developer-menu button { justify-content: flex-start; text-align: left; background: none; font-size: 13px; }
+.developer-menu button[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent); }
+.developer-scroll { display: flex; flex-direction: column; gap: var(--space-lg); min-height: 0; overflow: auto; padding: var(--space-lg); }
+.developer-scroll > section { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-md); min-width: 0; }
+.developer-scroll > section[hidden] { display: none; }
+.developer-scroll h3 { margin: 0; font-size: 14px; color: var(--gray-900); }
+.developer-scroll p { margin: 0; }
+.developer-scroll label { display: flex; flex-direction: column; gap: var(--space-xs); color: var(--gray-700); font-size: 12px; }
+.developer-scroll input, .developer-scroll select { width: 100%; min-width: 0; }
+.developer-scroll button { align-self: flex-start; }
+.developer-scroll [role="status"], .developer-scroll [role="alert"] { font-size: 12px; color: var(--gray-700); overflow-wrap: anywhere; }
+.developer-scroll [role="alert"] { color: var(--negative); }
+.developer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.developer-actions label { flex: 1 1 120px; }
+.developer-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-sm); margin: 0; font-size: 12px; }
+.developer-facts dt { color: var(--gray-600); }
+.developer-facts dd { margin: 0; overflow-wrap: anywhere; color: var(--gray-900); }
+.developer-code { margin: 0; padding: var(--space-md); max-height: 300px; overflow: auto; border: 1px solid var(--gray-200); border-radius: var(--radius); background: var(--gray-50); color: var(--gray-800); font: 11px/1.6 var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; }
+.developer-scroll details summary { cursor: pointer; color: var(--gray-800); font-size: 12px; font-weight: 600; padding-block: var(--space-sm); }
+.developer-findings { display: flex; flex-direction: column; gap: var(--space-sm); list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.developer-findings li { padding-block: var(--space-md); border-bottom: 1px solid var(--gray-200); overflow-wrap: anywhere; }
+.developer-findings li[data-severity="error"] strong { color: var(--negative); }
+.developer-findings li[data-severity="warning"] strong { color: var(--notice); }
+.developer-findings li[data-severity="success"] strong { color: var(--positive); }
+.developer-findings strong { display: block; margin-bottom: var(--space-xs); }
+.developer-source-links { display: flex; flex-wrap: wrap; gap: var(--space-md); font-size: 12px; }
+.developer-sample-stage { height: 360px; flex: none; overflow: auto; border: 1px solid var(--gray-200); border-radius: var(--radius); background: var(--gray-75); }
+.developer-sample-stage iframe { display: block; min-height: 100%; max-width: none; }
+.developer-screenshots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+.developer-screenshots figure { margin: 0; min-width: 0; }
+.developer-screenshots figcaption { margin-bottom: var(--space-sm); font-size: 12px; font-weight: 600; color: var(--gray-700); }
+.developer-screenshots img { display: block; width: 100%; border: 1px solid var(--gray-200); border-radius: var(--radius); }
+.developer-table-wrap { max-height: 420px; overflow: auto; border: 1px solid var(--gray-200); border-radius: var(--radius); }
+.developer-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.developer-table th, .developer-table td { min-width: 100px; max-width: 300px; padding: var(--space-sm); border-bottom: 1px solid var(--gray-200); vertical-align: top; overflow-wrap: anywhere; }
+.developer-table th { position: sticky; top: 0; background: var(--gray-75); color: var(--gray-800); }
+.developer-table td { white-space: pre-wrap; }
+@media (pointer: coarse) {
+  .developer-menu button { min-height: 44px; }
+}

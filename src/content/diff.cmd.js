@@ -17,7 +17,8 @@ import { createTwoFilesPatch } from 'diff';
 import chalk from 'chalk-template';
 import { DaClient } from './da-api.js';
 import { getValidToken } from './da-auth.js';
-import { CONTENT_DIR, readContentConfig } from './content-shared.js';
+import { readContentConfig } from './content-shared.js';
+import { contentDirectory } from './studio-workspace.js';
 
 function printPatch(patch) {
   for (const line of patch.split('\n')) {
@@ -59,7 +60,7 @@ export default class DiffCommand {
 
   async run() {
     const { log } = this;
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     const { org, site } = await readContentConfig(contentDir);
 
     const matrix = await git.statusMatrix({ fs, dir: contentDir });
