@@ -85,6 +85,40 @@ describe('Studio resizable workspace', () => {
     assert.equal(workspace.querySelector('[data-resize="sidebar"]').getAttribute('aria-valuenow'), '300');
   });
 
+  it('drags dividers only for the active pointer and persists the final size', () => {
+    const side = workspace.querySelector('[data-resize="sidebar"]');
+    const editor = workspace.querySelector('[data-resize="editor"]');
+    Object.defineProperty(side, 'setPointerCapture', { value: () => {} });
+    const pointer = (type, options = {}) => side.dispatchEvent(new window.PointerEvent(type, {
+      pointerId: 1, button: 0, clientX: 300, ...options,
+    }));
+    pointer('pointerdown', { button: 2 });
+    assert.isFalse(document.body.classList.contains('resizing'));
+    pointer('pointerdown');
+    assert.isTrue(document.body.classList.contains('resizing'));
+    pointer('pointermove', { pointerId: 2, clientX: 364 });
+    assert.equal(side.getAttribute('aria-valuenow'), '300');
+    pointer('pointermove', { clientX: 364 });
+    assert.equal(side.getAttribute('aria-valuenow'), '364');
+    pointer('pointerup');
+    assert.isFalse(document.body.classList.contains('resizing'));
+    assert.equal(JSON.parse(window.localStorage.getItem(key)).sidebar, 364);
+    Object.defineProperty(editor, 'setPointerCapture', { value: () => {} });
+    editor.dispatchEvent(new window.PointerEvent('pointerdown', { pointerId: 3, button: 0, clientX: 600 }));
+    editor.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 3, clientX: 620 }));
+    assert.equal(editor.getAttribute('aria-valuenow'), '438');
+    editor.dispatchEvent(new window.PointerEvent('pointercancel'));
+    assert.isFalse(document.body.classList.contains('resizing'));
+    window.matchMedia = () => ({ matches: false });
+    pointer('pointerdown');
+    assert.isFalse(document.body.classList.contains('resizing'));
+    press(side, 'Tab');
+    dispose();
+    window.localStorage.setItem(key, '{');
+    dispose = initLayout(workspace);
+    assert.equal(side.getAttribute('aria-valuenow'), '364', 'narrow layouts do not override desktop sizes');
+  });
+
   it('reserves workspace gutters and padding when clamping resizable panes', () => {
     dispose();
     workspace.style.boxSizing = 'border-box';
