@@ -11,6 +11,7 @@
  */
 import crypto from 'crypto';
 import fs from 'fs';
+import fse from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
@@ -110,7 +111,14 @@ export async function initializeWorkspace(directory) {
       if (stdout) {
         throw Error('The code repository tracks content/. Move tracked content out of Git before migrating it to Studio; no files have been changed.');
       }
-      await fs.promises.rename(legacy, destination);
+      try {
+        await fs.promises.rename(legacy, destination);
+      } catch (error) {
+        if (error.code !== 'EXDEV') {
+          throw error;
+        }
+        await fse.move(legacy, destination, { overwrite: false });
+      }
     }
     if (!fs.existsSync(metadata)) {
       const temporary = path.join(workspace, `.project-${crypto.randomBytes(8).toString('hex')}.tmp`);

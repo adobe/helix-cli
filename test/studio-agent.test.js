@@ -55,7 +55,7 @@ describe('Studio native agent conversation', () => {
     autoInitialize = true;
     capabilities = undefined;
     spawnAgent = sinon.spy(fakeAgent);
-    bridge = new StudioAgentBridge('/test/project', { spawnAgent });
+    bridge = new StudioAgentBridge('/test/project', { spawnAgent, platform: 'darwin' });
   });
 
   afterEach(() => bridge.close());
@@ -420,7 +420,7 @@ describe('Studio native agent conversation', () => {
     assert.equal(bridge.snapshot().handoff, null);
     bridge.close();
 
-    const quoted = new StudioAgentBridge("/Users/me/My Site's", { spawnAgent });
+    const quoted = new StudioAgentBridge("/Users/me/My Site's", { spawnAgent, platform: 'darwin' });
     await quoted.connect('copilot');
     assert.equal(quoted.snapshot().handoff.command, "cd '/Users/me/My Site'\\''s' && copilot --resume native-session");
     quoted.sessionId = 'abc; rm -rf ~';

@@ -83,7 +83,9 @@ describe('Studio saved conversations', () => {
     assert.equal(saved.events[2].status, 'completed');
     assert.equal(saved.events.find((event) => event.type === 'artifact').path, '/demo');
     assert.doesNotMatch(JSON.stringify(saved), /rawContext|rawInput|not persisted|private reasoning|must-not/);
-    assert.equal((await fs.stat(path.join(history.directory, `${first}.json`))).mode % 512, 0o600);
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(path.join(history.directory, `${first}.json`))).mode % 512, 0o600);
+    }
     assert.deepEqual(await fs.readdir(root), []);
     const other = new StudioAgentHistory(path.join(root, 'other-project'));
     assert.deepEqual((await other.list()).conversations, []);

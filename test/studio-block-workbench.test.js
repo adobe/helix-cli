@@ -11,7 +11,9 @@
  */
 import assert from 'assert';
 import path from 'path';
+import os from 'os';
 import fs from 'fs/promises';
+import { constants } from 'fs';
 import { randomUUID } from 'crypto';
 import http from 'http';
 import esmock from 'esmock';
@@ -101,6 +103,19 @@ describe('Studio project block workbench', () => {
     assert.equal(await fs.readFile(path.join(project.directory, 'content/index.html'), 'utf8'), AUTHORED);
   });
 
+  it('reads samples when the platform does not provide O_NOFOLLOW', async () => {
+    const PortableWorkbench = await esmock('../src/server/StudioBlockWorkbench.js', {
+      fs: { constants: { ...constants, O_NOFOLLOW: undefined } },
+    });
+    const portable = new PortableWorkbench(project);
+    try {
+      const { blocks } = await portable.library();
+      assert.equal(blocks.find(({ name }) => name === 'cards').samples.length, 2);
+    } finally {
+      await portable.close();
+    }
+  });
+
   it('renders the exact occurrence with preserved or explicitly replaced variants and strict external assets', async () => {
     const html = await workbench.render({
       name: 'cards', page: '/', index: '1', requestId: 'selection-2',
@@ -183,11 +198,14 @@ describe('Studio project block workbench', () => {
     assert.equal(options.timeout, 25000);
     assert.equal(options.env.TMPDIR, path.join(args.find((arg) => arg.startsWith('--user-data-dir=')).slice(16), 'temporary'));
     const profile = args.find((arg) => arg.startsWith('--user-data-dir=')).slice(16);
+    assert.equal(path.dirname(profile), await fs.realpath(os.tmpdir()));
     await assert.rejects(fs.stat(profile), { code: 'ENOENT' });
     const image = await workbench.image(result.id);
     assert.equal(image.contentType, 'image/png');
     assert.match(image.path, /current\.png$/);
-    assert.equal((await fs.stat(image.path)).mode % 0o1000, 0o600);
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(image.path)).mode % 0o1000, 0o600);
+    }
     await assert.rejects(workbench.image(result.id, 'baseline'), { status: 404 });
   });
 
@@ -272,8 +290,8 @@ describe('Studio project block workbench', () => {
     const image = await workbench.image(shot.id);
     await fs.rm(image.path);
     await fs.symlink(path.join(project.directory, 'content/index.html'), image.path);
-    await assert.rejects(workbench.image(shot.id), { code: 'ELOOP' });
-    await assert.rejects(workbench.baseline(shot), { code: 'ELOOP' });
+    await assert.rejects(workbench.image(shot.id), { status: 403 });
+    await assert.rejects(workbench.baseline(shot), { status: 403 });
     assert.equal(await fs.readFile(path.join(project.directory, 'content/index.html'), 'utf8'), AUTHORED);
   });
 
@@ -321,9 +339,12 @@ describe('Studio project block workbench', () => {
     };
     await assert.rejects(workbench.capture({ name: 'cards' }, { origin: ORIGIN }), { status: 502 });
     for (const { args } of calls.slice(1)) {
-      const directory = path.dirname(args.find((arg) => arg.startsWith('--user-data-dir=')).slice(16));
+      const directory = args.find((arg) => arg.startsWith('--screenshot=')).slice(13);
       // eslint-disable-next-line no-await-in-loop
-      await assert.rejects(fs.stat(directory), { code: 'ENOENT' });
+      await assert.rejects(fs.stat(path.dirname(directory)), { code: 'ENOENT' });
+      const profile = args.find((arg) => arg.startsWith('--user-data-dir=')).slice(16);
+      // eslint-disable-next-line no-await-in-loop
+      await assert.rejects(fs.stat(profile), { code: 'ENOENT' });
     }
     await workbench.close();
     await assert.rejects(workbench.capture({ name: 'cards' }, { origin: ORIGIN }), { status: 503 });

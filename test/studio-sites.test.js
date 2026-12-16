@@ -90,8 +90,10 @@ describe('Studio local site registry', () => {
     const stored = await fs.readFile(file, 'utf8');
     assert.ok(!stored.includes('never-persist-this'));
     assert.ok(!stored.includes('ignored'));
-    assert.equal((await fs.stat(file)).mode.toString(8).slice(-3), '600');
-    assert.equal((await fs.stat(manager.directory)).mode.toString(8).slice(-3), '700');
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(file)).mode.toString(8).slice(-3), '600');
+      assert.equal((await fs.stat(manager.directory)).mode.toString(8).slice(-3), '700');
+    }
     const again = new StudioSites(manager.project, manager.server, {
       directory: manager.directory, launch,
     });

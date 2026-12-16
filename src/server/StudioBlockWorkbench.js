@@ -145,9 +145,16 @@ async function privateDirectory(directory) {
 }
 
 async function readFile(file, limit) {
-  const handle = await fs.open(file, constants.O_RDONLY + constants.O_NOFOLLOW);
+  const before = await fs.lstat(file);
+  if (before.isSymbolicLink() || !before.isFile()) {
+    fail(403, 'Workbench files must be regular files, not symbolic links.');
+  }
+  const handle = await fs.open(file, constants.O_RDONLY + (constants.O_NOFOLLOW || 0));
   try {
     const stat = await handle.stat();
+    if (stat.dev !== before.dev || stat.ino !== before.ino) {
+      fail(409, 'Workbench file changed while opening it. Retry the operation.');
+    }
     if (!stat.isFile() || stat.size > limit) {
       fail(413, 'Workbench file exceeds its size limit.');
     }
@@ -431,8 +438,8 @@ ${found.filter(Boolean).map((file) => `<link rel="stylesheet" href="${escape(fil
       const storage = await this.storage();
       const id = randomUUID();
       const directory = await privateDirectory(path.join(storage, id));
-      const profile = await privateDirectory(path.join(directory, 'profile'));
-      const temporary = await privateDirectory(path.join(profile, 'temporary'));
+      // Chrome's singleton socket must fit the OS Unix-domain socket path limit.
+      const profile = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'aem-shot-'));
       const current = path.join(directory, 'current.png');
       const key = digest(JSON.stringify([sample.name, sample.page, sample.index,
         [...sample.variants].sort(), width, height]));
@@ -446,6 +453,7 @@ ${found.filter(Boolean).map((file) => `<link rel="stylesheet" href="${escape(fil
       }
       Object.entries(fields).forEach(([name, value]) => url.searchParams.set(name, value));
       try {
+        const temporary = await privateDirectory(path.join(profile, 'temporary'));
         const { stdout } = await execute(browser, [
           '--headless=new', '--no-first-run', '--no-default-browser-check',
           '--disable-background-networking', '--disable-extensions', '--disable-sync',

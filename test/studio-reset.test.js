@@ -79,7 +79,7 @@ describe('Studio reset to remote', function tests() {
     await fs.outputFile(path.join(project, '.gitignore'), 'content/\n.hlx/\n');
     await fs.outputFile(path.join(project, 'scripts/app.js'), 'export default 1;\n');
     await commit(project);
-    await command(root, 'init', '--bare', 'remote.git');
+    await command(root, 'init', '--bare', '-b', 'main', 'remote.git');
     await command(project, 'remote', 'add', 'origin', path.join(root, 'remote.git'));
     await command(project, 'push', '-u', 'origin', 'main');
     changes = new StudioChanges({ directory: project, log: { info() {}, warn() {} } }, {

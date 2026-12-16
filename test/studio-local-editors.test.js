@@ -15,6 +15,7 @@ import fs from 'fs/promises';
 import http from 'http';
 import express from 'express';
 import sinon from 'sinon';
+import { fileURLToPath } from 'url';
 import StudioChanges from '../src/server/StudioChanges.js';
 import ContentStudio from '../src/server/ContentStudio.js';
 import localEditors from '../src/server/StudioLocalEditors.js';
@@ -34,11 +35,11 @@ describe('Studio local editor links', () => {
         return root;
       }
       if (args[0] === 'status') {
-        return ' M app #1?.js\0 D deleted.js\0?? .env.local\0';
+        return ' M app #1%.js\0 D deleted.js\0?? .env.local\0';
       }
       return '';
     });
-    await fs.writeFile(path.join(root, 'app #1?.js'), 'export default 1;');
+    await fs.writeFile(path.join(root, 'app #1%.js'), 'export default 1;');
     await fs.writeFile(path.join(root, '.env.local'), 'private');
   });
 
@@ -54,15 +55,15 @@ describe('Studio local editor links', () => {
   });
 
   it('encodes only the selected changed file in fixed local-app protocols', async () => {
-    const result = await localEditors(changes, 'app #1?.js');
-    assert.equal(result.path, 'app #1?.js');
+    const result = await localEditors(changes, 'app #1%.js');
+    assert.equal(result.path, 'app #1%.js');
     assert.deepEqual(result.editors.map(({ name }) => name), ['VS Code', 'Cursor', 'Zed']);
-    const expected = path.join(await fs.realpath(root), 'app #1?.js');
+    const expected = path.join(await fs.realpath(root), 'app #1%.js');
     for (const [index, scheme] of ['vscode', 'cursor', 'zed'].entries()) {
       const url = new URL(result.editors[index].url);
       assert.equal(url.protocol, `${scheme}:`);
       assert.equal(url.hostname, 'file');
-      assert.equal(decodeURIComponent(url.pathname), expected);
+      assert.equal(fileURLToPath(new URL(`file://${url.pathname}`)), expected);
       assert.equal(url.hash, '');
       assert.equal(url.search, '');
     }
@@ -76,19 +77,19 @@ describe('Studio local editor links', () => {
     await assert.rejects(localEditors(changes, undefined), { status: 400 });
     await assert.rejects(localEditors(changes, 'app\0.js'), { status: 400 });
     await assert.rejects(localEditors(changes, 'deleted.js'), { status: 409 });
-    await fs.unlink(path.join(root, 'app #1?.js'));
-    await assert.rejects(localEditors(changes, 'app #1?.js'), { status: 409 });
+    await fs.unlink(path.join(root, 'app #1%.js'));
+    await assert.rejects(localEditors(changes, 'app #1%.js'), { status: 409 });
   });
 
   it('opens committed files awaiting push while retaining deletion and path guards', async () => {
     sinon.stub(changes, 'code').resolves({
       files: [],
       pendingFiles: [
-        { path: 'app #1?.js', status: 'modified' },
+        { path: 'app #1%.js', status: 'modified' },
         { path: 'deleted.js', status: 'deleted' },
       ],
     });
-    assert.equal((await localEditors(changes, 'app #1?.js')).editors.length, 3);
+    assert.equal((await localEditors(changes, 'app #1%.js')).editors.length, 3);
     await assert.rejects(localEditors(changes, 'deleted.js'), { status: 409 });
     await assert.rejects(localEditors(changes, '../outside.js'), { status: 404 });
   });
@@ -130,7 +131,7 @@ describe('Studio local editor links', () => {
     const send = (headers) => fetch(`${base}/changes/editors`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ path: 'app #1?.js' }),
+      body: JSON.stringify({ path: 'app #1%.js' }),
     });
     assert.equal((await send({ 'Content-Type': 'application/json' })).status, 401);
     const headers = { 'Content-Type': 'application/json', 'x-aem-studio-token': studio.token };

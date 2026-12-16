@@ -102,7 +102,9 @@ describe('Studio GitHub site setup', () => {
     assert.deepEqual(signedIn.user, { login: 'octo', name: 'Octo Cat', avatarUrl: 'https://avatars.example/octo' });
     assert.ok(!JSON.stringify(signedIn).includes('gho_secret'));
     const file = path.join(root, 'github.json');
-    assert.equal((await fs.stat(file)).mode.toString(8).slice(-3), '600');
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(file)).mode.toString(8).slice(-3), '600');
+    }
     assert.equal(calls.at(-1).headers.Authorization, 'Bearer gho_secret');
     await github.logout();
     assert.equal((await github.snapshot()).state, 'signed-out');

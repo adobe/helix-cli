@@ -56,6 +56,25 @@ describe('Local-first development', () => {
     assert.equal(await fs.promises.readFile(path.join(contentDirectory(root), 'index.html'), 'utf8'), original);
   });
 
+  it('migrates existing content when the workspace is on another volume', async () => {
+    const legacy = path.join(root, 'content');
+    const original = await fs.promises.readFile(path.join(legacy, 'index.html'), 'utf8');
+    const rename = sinon.stub().callsFake(async (from, to) => {
+      if (from === legacy) {
+        throw Object.assign(new Error('Cross-device move'), { code: 'EXDEV' });
+      }
+      return fs.promises.rename(from, to);
+    });
+    const { initializeWorkspace } = await esmock('../src/content/studio-workspace.js', {
+      fs: { promises: { ...fs.promises, rename } },
+    });
+    const destination = await initializeWorkspace(root);
+    assert.equal(await fs.promises.readFile(path.join(destination, 'index.html'), 'utf8'), original);
+    await assert.rejects(fs.promises.stat(legacy), { code: 'ENOENT' });
+    assert.equal(contentDirectory(root), destination);
+    assert(rename.calledWith(legacy, destination));
+  });
+
   it('serves only the site launcher from a non-EDS directory', async () => {
     const folder = path.join(root, 'unconfigured');
     await fs.promises.mkdir(path.join(folder, 'content'), { recursive: true });
