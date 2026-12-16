@@ -29,6 +29,7 @@ import {
 } from '../content/site-import.js';
 import { localMediaFile, mediaReferences, toDaHtml } from '../content/content-media.js';
 import { contentDirectory } from '../content/studio-workspace.js';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 const execute = promisify(execFile);
 const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
@@ -93,20 +94,19 @@ export default class StudioChanges {
     let target = directory;
     try {
       for (const segment of segments) {
-        target = path.join(target, segment);
+        target = containedPath(directory, path.relative(directory, target), segment);
         // eslint-disable-next-line no-await-in-loop
         if ((await fs.promises.lstat(target)).isSymbolicLink()) {
           throw fail(409, 'Review symbolic links in your terminal before publishing.');
         }
       }
-      const stat = await fs.promises.stat(target);
-      if (!stat.isFile() || stat.size > MAX_FILE) {
-        throw fail(409, 'Publishing from Studio supports regular files up to 8 MB. Review larger files in your terminal.');
-      }
-      return await fs.promises.readFile(target);
+      return (await readLocalFile(target, MAX_FILE)).data;
     } catch (error) {
       if (error.code === 'ENOENT') {
         return null;
+      }
+      if ([403, 413].includes(error.status)) {
+        throw fail(409, 'Publishing from Studio supports regular files up to 8 MB. Review larger files in your terminal.');
       }
       throw error;
     }

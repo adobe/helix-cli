@@ -52,6 +52,18 @@ describe('Studio block catalog', () => {
     nock.done();
   });
 
+  it('confines every path component and retains link guards for missing destinations', async () => {
+    await assert.rejects(blocks.safePath('../outside'), { status: 403 });
+    await assert.rejects(blocks.safePath(`${root}-sibling/file`), { status: 403 });
+    await assert.rejects(blocks.safePath('blocks/../../outside', { missing: true }), { status: 403 });
+    await fs.symlink(root, path.join(root, 'blocks/linked'));
+    await assert.rejects(blocks.safePath('blocks/linked/new/file', { missing: true }), { status: 403 });
+    assert.equal(
+      await blocks.safePath('blocks/new/_studio/sample.html', { missing: true }),
+      path.join(root, 'blocks/new/_studio/sample.html'),
+    );
+  });
+
   it('discovers project blocks without network access and ignores symbolic links', async () => {
     await fs.symlink(path.join(root, 'blocks/custom'), path.join(root, 'blocks/linked'));
     assert.deepEqual((await blocks.list('project')).blocks.map((block) => block.name), ['custom']);

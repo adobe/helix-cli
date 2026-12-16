@@ -799,7 +799,8 @@ describe('Local content Studio browser', () => {
       revision: 'unsafe-source',
     };
     doc.querySelector('#reload').click();
-    await waitFor(() => doc.querySelector('#document').contentDocument.body.textContent.includes('Safe text')
+    await waitFor(() => doc.querySelector('#document').contentDocument?.body?.isContentEditable
+      && doc.querySelector('#document').contentDocument.body.textContent.includes('Safe text')
       && !doc.querySelector('#reload').disabled);
     const current = doc.querySelector('#document').contentDocument;
     assert.include(current.querySelector('meta[http-equiv]').content, "script-src 'none'");

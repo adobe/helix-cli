@@ -12,6 +12,7 @@
 import path from 'path';
 import { realpath } from 'fs/promises';
 import { pathToFileURL } from 'url';
+import { containedPath } from '../local-files.js';
 
 /**
  * Prepare explicit local-app links, never launch an application on the server.
@@ -32,7 +33,7 @@ export default async function localEditors(changes, file) {
     throw Object.assign(new Error('Deleted files cannot be opened in a local editor.'), { status: 409 });
   }
   const root = await realpath(changes.directory);
-  const resolved = await realpath(path.join(root, file));
+  const resolved = await realpath(containedPath(root, file));
   if (!resolved.startsWith(`${root}${path.sep}`)) {
     throw Object.assign(new Error('Choose a file inside this project.'), { status: 403 });
   }

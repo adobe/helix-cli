@@ -16,6 +16,7 @@ import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { readLocalFileSync } from '../local-files.js';
 
 const execute = promisify(execFile);
 export const studioHome = () => path.resolve(process.env.AEM_STUDIO_HOME || path.join(os.homedir(), '.aem', 'aem-studio'));
@@ -50,9 +51,8 @@ export function contentDirectory(directory) {
   }
   [path.dirname(studioHome()), studioHome(), path.dirname(root), root]
     .forEach(validateDirectory);
-  const stat = fs.lstatSync(metadata);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65536
-    || JSON.parse(fs.readFileSync(metadata, 'utf8')).directory !== canonical(directory)) {
+  if (JSON.parse(readLocalFileSync(metadata, 65536).data.toString('utf8')).directory
+    !== canonical(directory)) {
     throw Error('Invalid Studio workspace metadata. Local files have not been changed.');
   }
   return path.join(root, 'content');

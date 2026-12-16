@@ -12,14 +12,16 @@
 import crypto from 'crypto';
 import path from 'path';
 import {
-  lstat, realpath, readFile, writeFile, rename, unlink, mkdir,
+  lstat, realpath, writeFile, rename, unlink, mkdir,
 } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { unified } from 'unified';
 import rehypeParse from 'rehype-parse';
 import { select } from 'hast-util-select';
 import { toHtml } from 'hast-util-to-html';
+import { containedPath, readLocalFile } from '../local-files.js';
 import { asyncHandler } from './BaseServer.js';
 import { contentDirectory } from '../content/studio-workspace.js';
 import StudioBlocks, { SAMPLE_FILE } from './StudioBlocks.js';
@@ -331,7 +333,7 @@ export default class ContentStudio {
       fail(400, 'Attach the sketch as a PNG image.');
     }
     try {
-      await lstat(path.join(this.project.directory, 'blocks', name));
+      await lstat(containedPath(this.project.directory, 'blocks', name));
       fail(409, `A block named "${name}" already exists. Choose another name.`);
     } catch (error) {
       if (error.code !== 'ENOENT') {
@@ -461,10 +463,11 @@ export default class ContentStudio {
     }
     segments[segments.length - 1] += '.html';
     const root = contentDirectory(this.project.directory);
-    let file = await realpath(path.dirname(root));
+    const base = await realpath(path.dirname(root));
+    let file = base;
     // Reject symlinks at every level, including content/, for both reads and writes.
     for (const [index, segment] of [path.basename(root), ...segments].entries()) {
-      file = path.join(file, segment);
+      file = containedPath(base, path.relative(base, file), segment);
       let stat;
       try {
         // eslint-disable-next-line no-await-in-loop
@@ -473,7 +476,7 @@ export default class ContentStudio {
         if (!missing || error.code !== 'ENOENT') {
           throw error;
         }
-        return path.join(file, ...segments.slice(index));
+        return containedPath(base, path.relative(base, file), ...segments.slice(index));
       }
       if (stat.isSymbolicLink()) {
         fail(403, 'Studio cannot edit symbolic links.');
@@ -490,7 +493,7 @@ export default class ContentStudio {
 
   async read(pagePath) {
     const file = await this.resolvePage(pagePath);
-    const html = await readFile(file, 'utf8');
+    const html = (await readLocalFile(file)).data.toString('utf8');
     return { html, revision: revisionOf(html) };
   }
 
@@ -552,16 +555,18 @@ export default class ContentStudio {
     }
     const file = await this.resolvePage(pagePath);
     return this.queue(file, async () => {
-      const original = await readFile(await this.resolvePage(pagePath), 'utf8');
-      if (revisionOf(original) !== body.revision) {
+      const original = await readLocalFile(await this.resolvePage(pagePath));
+      if (revisionOf(original.data) !== body.revision) {
         fail(409, 'The file changed outside Studio. Reload latest before editing again.');
       }
       const temporary = `${file}.${crypto.randomUUID()}.tmp`;
       try {
-        const { mode } = await lstat(file);
+        const { mode } = original.stat;
         await writeFile(temporary, body.html, { flag: 'wx', mode });
         await this.resolvePage(pagePath);
-        if (revisionOf(await readFile(file, 'utf8')) !== body.revision) {
+        const latest = await readLocalFile(file);
+        if (revisionOf(latest.data) !== body.revision
+          || latest.stat.dev !== original.stat.dev || latest.stat.ino !== original.stat.ino) {
           fail(409, 'The file changed outside Studio. Reload latest before editing again.');
         }
         await rename(temporary, file);
@@ -628,20 +633,16 @@ export default class ContentStudio {
     const name = `media_${crypto.createHash('sha256').update(data).digest('hex').slice(0, 40)}.${extension}`;
     const file = path.join(path.dirname(page), name);
     try {
-      if ((await lstat(file)).isFile()) {
-        return { src: `./${name}` };
-      }
-      fail(409, 'A non-image file already uses this media name.');
+      await writeFile(file, data, { flag: 'wx' });
     } catch (error) {
-      if (error.code !== 'ENOENT') {
-        throw error;
-      }
-    }
-    await writeFile(file, data, { flag: 'wx' }).catch((error) => {
       if (error.code !== 'EEXIST') {
         throw error;
       }
-    });
+      const current = await lstat(file);
+      if (!current.isFile() || current.isSymbolicLink()) {
+        fail(409, 'A non-image file already uses this media name.');
+      }
+    }
     return { src: `./${name}` };
   }
 
@@ -651,8 +652,8 @@ export default class ContentStudio {
     }
     const file = await this.resolvePage(pagePath);
     return this.queue(file, async () => {
-      const current = await readFile(await this.resolvePage(pagePath), 'utf8');
-      if (revisionOf(current) !== body.revision) {
+      const current = await readLocalFile(await this.resolvePage(pagePath));
+      if (revisionOf(current.data) !== body.revision) {
         fail(409, 'The file changed outside Studio. Reload latest before deleting it.');
       }
       await unlink(file);
@@ -662,6 +663,12 @@ export default class ContentStudio {
 
   setup(app) {
     const router = express.Router();
+    router.use(rateLimit({
+      windowMs: 60 * 1000,
+      limit: 600,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    }));
     router.use((req, res, next) => {
       try {
         this.authorize(req);

@@ -404,6 +404,12 @@ describe('Studio native agent conversation', () => {
 
   it('offers a terminal command that resumes the same CLI session, even after disconnecting', async () => {
     assert.equal(bridge.snapshot().handoff, null);
+    for (const agent of ['constructor', 'toString', '__proto__']) {
+      const unknown = new StudioAgentBridge('/test/project');
+      unknown.agent = agent;
+      unknown.sessionId = 'native-session';
+      assert.equal(unknown.handoff(), null);
+    }
     await bridge.connect('copilot');
     assert.deepEqual(bridge.snapshot().handoff, {
       agent: 'copilot',

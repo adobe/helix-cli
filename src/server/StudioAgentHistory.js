@@ -12,8 +12,9 @@
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs/promises';
-import { lstatSync, readFileSync, realpathSync } from 'fs';
+import { lstatSync, realpathSync } from 'fs';
 import { studioHome, workspaceDirectory } from '../content/studio-workspace.js';
+import { containedPath, readLocalFile, readLocalFileSync } from '../local-files.js';
 
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const MAX_FILE = 16 * 1024 * 1024;
@@ -80,17 +81,16 @@ export default class StudioAgentHistory {
       const sources = [];
       for (const relative of [`blocks/${name}/${name}.js`, `blocks/${name}/${name}.css`, `blocks/${name}/_studio/sample.html`]) {
         try {
-          let file = realpathSync(this.project);
+          const root = realpathSync(this.project);
+          let file = root;
           for (const segment of relative.split('/')) {
-            file = path.join(file, segment);
+            file = containedPath(root, path.relative(root, file), segment);
             if (lstatSync(file).isSymbolicLink()) {
               throw Error('Linked artifact');
             }
           }
-          const stat = lstatSync(file);
-          if (stat.isFile() && stat.size <= 128000) {
-            sources.push({ path: relative, content: readFileSync(file, 'utf8') });
-          }
+          const { data } = readLocalFileSync(file, 128000);
+          sources.push({ path: relative, content: data.toString('utf8') });
         } catch {
           // Deleted or linked files are never archived as generated source.
         }
@@ -187,13 +187,13 @@ export default class StudioAgentHistory {
           throw Error('This conversation exceeds the local history file limit.');
         }
         await this.safeDirectory(true);
-        const file = path.join(this.directory, `${record.id}.json`);
+        const file = containedPath(this.directory, `${record.id}.json`);
         await this.safeFile(file).catch((error) => {
           if (error.code !== 'ENOENT') {
             throw error;
           }
         });
-        const temporary = path.join(this.directory, `.${record.id}-${crypto.randomUUID()}.tmp`);
+        const temporary = containedPath(this.directory, `.${record.id}-${crypto.randomUUID()}.tmp`);
         try {
           await fs.writeFile(temporary, data, { mode: 0o600, flag: 'wx' });
           await fs.rename(temporary, file);
@@ -215,15 +215,17 @@ export default class StudioAgentHistory {
     if (!ID.test(id)) {
       throw Object.assign(Error('Invalid conversation ID.'), { status: 400 });
     }
-    const file = path.join(this.directory, `${id}.json`);
+    const file = containedPath(this.directory, `${id}.json`);
     let record;
     try {
       await this.safeDirectory();
-      await this.safeFile(file);
-      record = JSON.parse(await fs.readFile(file, 'utf8'));
+      record = JSON.parse((await readLocalFile(file, MAX_FILE)).data.toString('utf8'));
     } catch (error) {
       if (error.code === 'ENOENT') {
         throw Object.assign(Error('This saved conversation was not found.'), { status: 404 });
+      }
+      if ([403, 413].includes(error.status)) {
+        throw Error('Invalid conversation history file.');
       }
       throw error;
     }

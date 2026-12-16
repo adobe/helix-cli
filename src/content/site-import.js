@@ -326,6 +326,9 @@ export async function readContentBaseline(directory, hash) {
 }
 
 export async function readImportedContent(directory, file) {
+  if (typeof file !== 'string') {
+    return null;
+  }
   const manifest = await readSiteManifest(directory);
   const hash = manifest?.files?.[file];
   if (!hash) {

@@ -12,6 +12,7 @@
 import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs/promises';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 const MAX_VERSIONS = 20;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -108,15 +109,16 @@ export default class StudioDrafts {
   }
 
   async save(name) {
-    const file = path.join(await this.blocks.safePath(`blocks/${name}`), MARKER);
+    const file = await this.blocks.safePath(`blocks/${name}/${MARKER}`, { missing: true });
     await fs.mkdir(path.dirname(file), { recursive: true });
+    await this.blocks.safePath(`blocks/${name}/${MARKER}`, { missing: true });
     await fs.writeFile(file, `${JSON.stringify({ name, versions: this.families.get(name) }, null, 2)}\n`);
   }
 
   async start(name) {
     await this.load();
     this.families.set(name, [name]);
-    await fs.mkdir(path.join(this.project.directory, 'blocks', name), { recursive: true });
+    await fs.mkdir(await this.blocks.safePath(`blocks/${name}`, { missing: true }), { recursive: true });
     await this.save(name);
   }
 
@@ -158,7 +160,7 @@ export default class StudioDrafts {
 
   async exists(relative) {
     try {
-      await fs.lstat(path.join(this.project.directory, relative));
+      await fs.lstat(containedPath(this.project.directory, relative));
       return true;
     } catch (error) {
       if (error.code === 'ENOENT') {
@@ -172,19 +174,20 @@ export default class StudioDrafts {
    * Copies a block folder under a new name, renaming its files and class names.
    */
   async copy(from, to) {
+    const root = await fs.realpath(this.project.directory);
     const source = await this.blocks.safePath(`blocks/${from}`);
-    const target = path.join(path.dirname(source), to);
+    const target = containedPath(await this.blocks.safePath('blocks'), to);
     const walk = async (directory, output) => {
       if (output !== target) {
         await fs.mkdir(output);
       }
       for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-        const input = path.join(directory, entry.name);
+        const input = containedPath(source, path.relative(source, directory), entry.name);
         let { name } = entry;
         if (directory === source && name.startsWith(`${from}.`)) {
           name = `${to}${name.slice(from.length)}`;
         }
-        const file = path.join(output, name);
+        const file = containedPath(target, path.relative(target, output), name);
         if (path.relative(source, input) === path.normalize(MARKER)) {
           // The draft record belongs to the original folder only.
         } else if (entry.isSymbolicLink()) {
@@ -194,10 +197,16 @@ export default class StudioDrafts {
           await walk(input, file);
         } else if (entry.isFile()) {
           // eslint-disable-next-line no-await-in-loop
-          const data = await fs.readFile(input);
-          if (data.length > MAX_FILE) {
-            fail(409, `${path.relative(source, input)} is too large to copy into a new version.`);
-          }
+          const { data } = await readLocalFile(
+            // eslint-disable-next-line no-await-in-loop
+            await this.blocks.safePath(path.relative(root, input).split(path.sep).join('/')),
+            MAX_FILE,
+          ).catch((error) => {
+            if (error.status === 413) {
+              fail(409, `${path.relative(source, input)} is too large to copy into a new version.`);
+            }
+            throw error;
+          });
           let text = null;
           if (/\.(?:js|mjs|css)$/i.test(name)) {
             text = renameTokens(data.toString('utf8'), from, to);
@@ -280,26 +289,26 @@ export default class StudioDrafts {
       const backup = `.studio-draft-${crypto.randomBytes(6).toString('hex')}`;
       const original = await this.exists(`blocks/${name}`);
       if (original) {
-        await fs.rename(await this.blocks.safePath(`blocks/${name}`), path.join(this.project.directory, 'blocks', backup));
+        await fs.rename(await this.blocks.safePath(`blocks/${name}`), containedPath(this.project.directory, 'blocks', backup));
       }
       try {
         await this.copy(version, name);
       } catch (error) {
         if (original) {
-          await fs.rm(path.join(this.project.directory, 'blocks', name), { recursive: true, force: true });
-          await fs.rename(path.join(this.project.directory, 'blocks', backup), path.join(this.project.directory, 'blocks', name));
+          await fs.rm(containedPath(this.project.directory, 'blocks', name), { recursive: true, force: true });
+          await fs.rename(containedPath(this.project.directory, 'blocks', backup), containedPath(this.project.directory, 'blocks', name));
         }
         throw error;
       }
       if (original) {
-        await fs.rm(path.join(this.project.directory, 'blocks', backup), { recursive: true, force: true });
+        await fs.rm(containedPath(this.project.directory, 'blocks', backup), { recursive: true, force: true });
       }
     }
     for (const other of versions.filter((candidate) => candidate !== name)) {
       // eslint-disable-next-line no-await-in-loop
       await this.remove(other);
     }
-    await fs.rm(path.join(await this.blocks.safePath(`blocks/${name}`), MARKER), { force: true });
+    await fs.rm(await this.blocks.safePath(`blocks/${name}/${MARKER}`, { missing: true }), { force: true });
     this.families.delete(name);
     return {
       name, accepted: true, version, discarded: versions.length - 1,

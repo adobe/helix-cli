@@ -714,6 +714,49 @@ describe('Local content Studio', () => {
     assert.equal(await fs.readFile(path.join(root, 'content/index.html'), 'utf8'), original);
   });
 
+  it('rate limits requests before checking local origin authorization', async () => {
+    await start();
+    const authorize = sinon.spy(ContentStudio.prototype, 'authorize');
+    for (let request = 0; request < 600; request += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const response = await fetch(`${base}/session`, { headers: { Origin: 'https://example.com' } });
+      assert.equal(response.status, 403);
+      // eslint-disable-next-line no-await-in-loop
+      await response.text();
+    }
+    const blocked = await fetch(`${base}/session`);
+    assert.equal(blocked.status, 429);
+    assert.ok(blocked.headers.get('retry-after'));
+    assert.equal(authorize.callCount, 600);
+  });
+
+  it('rejects an atomic replacement with unchanged text during a save', async () => {
+    await start();
+    await session();
+    const { body } = await read();
+    const file = path.join(root, 'content/index.html');
+    const replacement = path.join(root, 'replacement.html');
+    await fs.writeFile(replacement, original);
+    const originalOpen = fs.open.bind(fs);
+    let replaced = false;
+    sinon.stub(fs, 'open').callsFake(async (...args) => {
+      const handle = await originalOpen(...args);
+      if (args[0] === file && !replaced) {
+        const close = handle.close.bind(handle);
+        sinon.stub(handle, 'close').callsFake(async () => {
+          await close();
+          await fs.rename(replacement, file);
+          replaced = true;
+        });
+      }
+      return handle;
+    });
+    const response = await save('Must not replace the external version', body.revision);
+    assert.equal(response.status, 409);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+    assert.equal(replaced, true);
+  });
+
   it('refuses stale and concurrent saves instead of overwriting newer edits', async () => {
     await start();
     await session();

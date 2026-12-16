@@ -11,11 +11,11 @@
  */
 import path from 'path';
 import fs from 'fs/promises';
-import { constants } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { workspaceDirectory } from '../content/studio-workspace.js';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 const execute = promisify(execFile);
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -37,7 +37,7 @@ async function safeFile(root, relative) {
   }
   let file = root;
   for (const part of ['', ...parts]) {
-    file = path.join(file, part);
+    file = containedPath(root, path.relative(root, file), part);
     // eslint-disable-next-line no-await-in-loop
     const stat = await fs.lstat(file);
     if (stat.isSymbolicLink()) {
@@ -49,16 +49,13 @@ async function safeFile(root, relative) {
 
 async function read(root, relative, limit = 1024 * 1024) {
   const file = await safeFile(root, relative);
-  const handle = await fs.open(file, constants.O_RDONLY + constants.O_NOFOLLOW);
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > limit) {
+  const { data, stat } = await readLocalFile(file, limit).catch((error) => {
+    if ([403, 413].includes(error.status)) {
       fail(413, 'The variant file is not a regular file or is too large.');
     }
-    return { file, data: await handle.readFile(), mode: stat.mode % 0o1000 };
-  } finally {
-    await handle.close();
-  }
+    throw error;
+  });
+  return { file, data, mode: stat.mode % 0o1000 };
 }
 
 async function code(root, name, missing = false) {
@@ -70,16 +67,16 @@ async function code(root, name, missing = false) {
       if (!missing || error.code !== 'ENOENT') {
         throw error;
       }
-      return { file: path.join(root, relative), data: null, mode: 0o644 };
+      return { file: containedPath(root, relative), data: null, mode: 0o644 };
     }
   }));
 }
 
 async function writeJSON(folder, filename, value) {
-  const temporary = path.join(folder, `metadata-${randomUUID()}.json`);
+  const temporary = containedPath(folder, `metadata-${randomUUID()}.json`);
   try {
     await fs.writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
-    await fs.rename(temporary, path.join(folder, filename));
+    await fs.rename(temporary, containedPath(folder, filename));
   } finally {
     await fs.unlink(temporary).catch(() => {});
   }
@@ -98,7 +95,7 @@ export default class StudioBlockVariants {
     if (typeof id !== 'string' || !ID.test(id)) {
       fail(400, 'Invalid block variant.');
     }
-    return path.join(this.root, id);
+    return containedPath(this.root, id);
   }
 
   async record(id) {
@@ -176,17 +173,17 @@ export default class StudioBlockVariants {
       const folder = this.folder(id);
       await fs.mkdir(this.root, { recursive: true, mode: 0o700 });
       await safeFile(path.dirname(this.root), 'variants');
-      const destination = path.join(folder, 'files', 'blocks', sample.name);
+      const destination = containedPath(folder, 'files', 'blocks', sample.name);
       await fs.mkdir(destination, { recursive: true, mode: 0o700 });
-      const originalFolder = path.join(folder, 'original', 'blocks', sample.name);
+      const originalFolder = containedPath(folder, 'original', 'blocks', sample.name);
       await fs.mkdir(originalFolder, { recursive: true, mode: 0o700 });
       const seeded = original.map((file, index) => ({
         ...file, data: file.data ?? Buffer.from(index ? '' : 'export default function decorate() {}\n'),
       }));
       await Promise.all(seeded.map(async ({ data }, index) => {
         const filename = `${sample.name}.${index ? 'css' : 'js'}`;
-        await fs.writeFile(path.join(destination, filename), data, { mode: 0o600, flag: 'wx' });
-        await fs.writeFile(path.join(originalFolder, filename), data, { mode: 0o600, flag: 'wx' });
+        await fs.writeFile(containedPath(destination, filename), data, { mode: 0o600, flag: 'wx' });
+        await fs.writeFile(containedPath(originalFolder, filename), data, { mode: 0o600, flag: 'wx' });
       }));
       await fs.writeFile(path.join(folder, 'package.json'), '{"type":"module"}\n', { mode: 0o600, flag: 'wx' });
       const record = {
@@ -254,7 +251,7 @@ Authored sample:\n${sample.html}`;
     }
     const candidate = `blocks/${record.name}/${record.name}.`;
     const root = [`${candidate}js`, `${candidate}css`].includes(relative)
-      ? path.join(this.folder(id), source) : this.project.directory;
+      ? containedPath(this.folder(id), source) : this.project.directory;
     return (await read(root, relative, 10 * 1024 * 1024)).file;
   }
 
@@ -274,7 +271,7 @@ Authored sample:\n${sample.html}`;
       if (source !== 'original' && !['ready', 'applied'].includes(record.status)) {
         fail(409, 'This variant changed or is not ready. Reload and review its preview.');
       }
-      const files = (await code(path.join(this.folder(id), source), record.name))
+      const files = (await code(containedPath(this.folder(id), source), record.name))
         .map((file, index) => ({
           ...file,
           data: source === 'original' && record.originalMissing[index] ? null : file.data,

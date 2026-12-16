@@ -22,6 +22,7 @@ import { toHtml } from 'hast-util-to-html';
 import { contentDirectory, studioHome } from '../content/studio-workspace.js';
 import StudioBlocks from './StudioBlocks.js';
 import StudioPages, { blockOf, sanitize } from './StudioPages.js';
+import { containedPath } from '../local-files.js';
 
 const execute = (file, args, options) => new Promise((resolve, reject) => {
   execFile(file, args, options, (error, stdout, stderr) => {
@@ -232,7 +233,7 @@ export default class StudioBlockWorkbench {
       }
       let safe = root;
       for (const segment of relative.split(path.sep)) {
-        safe = path.join(safe, segment);
+        safe = containedPath(root, path.relative(root, safe), segment);
         // eslint-disable-next-line no-await-in-loop
         if ((await fs.lstat(safe)).isSymbolicLink()) {
           fail(403, 'Authored samples cannot contain symbolic links.');
@@ -578,7 +579,7 @@ ${found.filter(Boolean).map((file) => `<link rel="stylesheet" href="${escape(fil
       await privateDirectory(record.directory);
       await privateDirectory(path.dirname(record.baselinePath));
       const data = await png(path.join(record.directory, 'current.png'));
-      const pending = path.join(record.storage, `${id}.pending.png`);
+      const pending = containedPath(record.storage, `${id}.pending.png`);
       try {
         await fs.writeFile(pending, data, { mode: 0o600, flag: 'wx' });
         await fs.rename(pending, record.baselinePath);

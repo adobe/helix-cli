@@ -373,7 +373,7 @@ export default class StudioGitHub {
     }
     const header = Buffer.from(`x-access-token:${token}`).toString('base64');
     try {
-      await this.git(['clone', '--quiet', `https://github.com/${owner}/${repo}.git`, target], {
+      await this.git(['clone', '--quiet', '--', `https://github.com/${owner}/${repo}.git`, target], {
         GIT_CONFIG_COUNT: '1',
         GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
         GIT_CONFIG_VALUE_0: `Authorization: Basic ${header}`,

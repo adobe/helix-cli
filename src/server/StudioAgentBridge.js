@@ -157,8 +157,8 @@ export default class StudioAgentBridge {
    * come from the agent, so only plain identifiers are ever placed in a shell command.
    */
   handoff() {
-    const resume = RESUME_COMMANDS[this.agent];
-    if (!resume || typeof this.sessionId !== 'string' || !/^[\w-]{1,200}$/.test(this.sessionId)) {
+    const resume = Object.hasOwn(RESUME_COMMANDS, this.agent) ? RESUME_COMMANDS[this.agent] : null;
+    if (typeof resume !== 'function' || typeof this.sessionId !== 'string' || !/^[\w-]{1,200}$/.test(this.sessionId)) {
       return null;
     }
     const windows = this.platform === 'win32';

@@ -76,7 +76,8 @@ describe('Studio assistant workspace', () => {
   }
   before(async () => {
     const source = await (await fetch(new URL('./studio-fixture.html', import.meta.url))).text();
-    fixture = source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    fixture = new window.DOMParser().parseFromString(source, 'text/html');
+    fixture.querySelectorAll('script').forEach((script) => script.remove());
     frame = document.createElement('iframe');
     frame.src = new URL('./studio-preview.html', import.meta.url).href;
     document.body.append(frame);
@@ -94,8 +95,7 @@ describe('Studio assistant workspace', () => {
   });
   after(() => frame.remove());
   beforeEach(() => {
-    const parsed = new win.DOMParser().parseFromString(fixture, 'text/html');
-    doc.body.replaceChildren(...parsed.body.childNodes);
+    doc.body.replaceChildren(...[...fixture.body.childNodes].map((node) => node.cloneNode(true)));
     win.localStorage.removeItem('aem-studio-agent');
     win.localStorage.removeItem('aem-studio-ai-auto');
     win.localStorage.removeItem('aem-studio-agent-session:copilot');

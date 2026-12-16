@@ -85,7 +85,9 @@ describe('Studio isolated block variants', () => {
     assert.deepEqual(record.originalMissing, [false, false]);
     assert.equal(record.seedRevision, record.baseRevision);
     assert.equal(await fs.readFile(alternative(record.id, 'css'), 'utf8'), '.cards { color: black; }\n');
-    assert.equal((await fs.stat(alternative(record.id, 'js'))).mode % 0o1000, 0o600);
+    if (process.platform !== 'win32') {
+      assert.equal((await fs.stat(alternative(record.id, 'js'))).mode % 0o1000, 0o600);
+    }
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(variants.folder(record.id), 'package.json'))), { type: 'module' });
     const [prompt, context, options] = agent.send.firstCall.args;
     assert.match(prompt, /Variant 1.*Editorial split/);
@@ -195,9 +197,10 @@ describe('Studio isolated block variants', () => {
   it('finalizes and restores code, preserving modes, alternatives and application history', async () => {
     const record = await ready();
     await fs.chmod(canonical('css'), 0o640);
+    const originalMode = (await fs.stat(canonical('css'))).mode % 0o1000;
     assert.equal((await variants.finalize(record.id, await applyBody(record))).status, 'applied');
     assert.equal(await fs.readFile(canonical('css'), 'utf8'), '.cards { color: red; }');
-    assert.equal((await fs.stat(canonical('css'))).mode % 0o1000, 0o640);
+    assert.equal((await fs.stat(canonical('css'))).mode % 0o1000, originalMode);
     assert.equal((await variants.record(record.id)).history[0].source, 'files');
     await variants.finalize(record.id, await applyBody(record, 'original'));
     assert.equal(await fs.readFile(canonical('css'), 'utf8'), '.cards { color: black; }\n');

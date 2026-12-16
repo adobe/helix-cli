@@ -20,6 +20,7 @@ import { toHtml } from 'hast-util-to-html';
 import { getFetch } from '../fetch-utils.js';
 import StudioPages, { sanitize } from './StudioPages.js';
 import StudioBlocksUI from './StudioBlocksUI.js';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 const REPOSITORY = 'adobe/aem-block-collection';
 const execute = promisify(execFile);
@@ -139,13 +140,20 @@ export default class StudioBlocks {
     this.blocksUI = new StudioBlocksUI();
   }
 
-  async safePath(relative) {
-    let resolved = await fs.realpath(this.project.directory);
+  async safePath(relative, { missing = false } = {}) {
+    const root = await fs.realpath(this.project.directory);
+    containedPath(root, relative);
+    let resolved = root;
     for (const segment of relative.split('/')) {
-      resolved = path.join(resolved, segment);
+      resolved = containedPath(root, path.relative(root, resolved), segment);
       // eslint-disable-next-line no-await-in-loop
-      const stat = await fs.lstat(resolved);
-      if (stat.isSymbolicLink()) {
+      const stat = await fs.lstat(resolved).catch((error) => {
+        if (missing && error.code === 'ENOENT') {
+          return null;
+        }
+        throw error;
+      });
+      if (stat?.isSymbolicLink()) {
         fail(403, 'Studio cannot read or install blocks through symbolic links.');
       }
     }
@@ -204,7 +212,7 @@ export default class StudioBlocks {
       .map((entry) => `blocks/${name}/${entry.name}`).sort();
     let origin = 'project';
     try {
-      const provenance = JSON.parse(await fs.readFile(path.join(directory, '.aem-collection.json'), 'utf8'));
+      const provenance = JSON.parse(await fs.readFile(await this.safePath(`blocks/${name}/.aem-collection.json`), 'utf8'));
       if (provenance.repository === REPOSITORY) {
         origin = 'collection';
       }
@@ -362,7 +370,7 @@ export default class StudioBlocks {
       if (!downloads.has(file)) {
         downloads.set(file, (async () => {
           const data = await fetchMedia(original);
-          await fs.writeFile(path.join(directory, file), data, { flag: 'wx' }).catch((error) => {
+          await fs.writeFile(containedPath(directory, file), data, { flag: 'wx' }).catch((error) => {
             // Media names are content hashes, so an existing file already holds this image.
             if (error.code !== 'EEXIST') {
               throw error;
@@ -450,11 +458,7 @@ export default class StudioBlocks {
     let text;
     try {
       const file = await this.safePath(`blocks/${name}/${SAMPLE_FILE}`);
-      const stat = await fs.stat(file);
-      if (!stat.isFile() || stat.size > 256 * 1024) {
-        return null;
-      }
-      text = await fs.readFile(file, 'utf8');
+      text = (await readLocalFile(file, 256 * 1024)).data.toString('utf8');
     } catch (error) {
       if (['ENOENT', 'ENOTDIR'].includes(error.code) || error.status) {
         return null;
@@ -481,7 +485,7 @@ export default class StudioBlocks {
       }
     });
     const blocksDirectory = await this.safePath('blocks');
-    const destination = path.join(blocksDirectory, name);
+    const destination = containedPath(blocksDirectory, name);
     await fs.mkdir(destination).catch((error) => {
       if (error.code === 'EEXIST') {
         fail(409, `Block "${name}" already exists. Project blocks are never overwritten.`);
@@ -501,7 +505,7 @@ export default class StudioBlocks {
     }
     const { destination } = await this.reserve(name);
     try {
-      await fs.writeFile(path.join(destination, `${name}.js`), `/**
+      await fs.writeFile(containedPath(destination, `${name}.js`), `/**
  * Decorates the ${name} block. Each row of the authored block is a direct child div,
  * and each cell of the row is a child of that div.
  * @param {Element} block The block element
@@ -513,7 +517,7 @@ export default function decorate(block) {
   });
 }
 `, { flag: 'wx' });
-      await fs.writeFile(path.join(destination, `${name}.css`), `.${name} .${name}-row {
+      await fs.writeFile(containedPath(destination, `${name}.css`), `.${name} .${name}-row {
   display: flex;
   flex-wrap: wrap;
   gap: 24px;
@@ -547,13 +551,13 @@ export default function decorate(block) {
     if (used) {
       fail(409, `Remove ${name} from ${[...used.pages].sort().join(', ')} before deleting its code.`);
     }
-    const reference = new RegExp(`(?:\\.\\./|blocks/)${name}/`);
     for (const other of installed.filter((candidate) => candidate !== name)) {
       // eslint-disable-next-line no-await-in-loop
       const { files } = await this.describeProject(other);
       for (const file of files.filter((candidate) => candidate.endsWith('.js'))) {
         // eslint-disable-next-line no-await-in-loop
-        if (reference.test(await fs.readFile(await this.safePath(file), 'utf8'))) {
+        const source = await fs.readFile(await this.safePath(file), 'utf8');
+        if (source.includes(`../${name}/`) || source.includes(`blocks/${name}/`)) {
           fail(409, `The ${other} block depends on ${name}. Remove ${other} first.`);
         }
       }
@@ -573,7 +577,7 @@ export default function decorate(block) {
       const { destination } = await this.reserve(name);
       try {
         for (const [file, text] of files) {
-          const output = path.join(destination, file);
+          const output = containedPath(destination, file);
           // eslint-disable-next-line no-await-in-loop
           await fs.mkdir(path.dirname(output), { recursive: true });
           // eslint-disable-next-line no-await-in-loop
@@ -637,7 +641,7 @@ export default function decorate(block) {
       }
     });
     const blocksDirectory = await this.safePath('blocks');
-    const destination = path.join(blocksDirectory, name);
+    const destination = containedPath(blocksDirectory, name);
     try {
       await fs.lstat(destination);
       fail(409, `Block "${name}" already exists. Project blocks are never overwritten.`);
@@ -651,7 +655,7 @@ export default function decorate(block) {
       await fetchResource(entry.path);
     }
     const license = await fetchText(`${raw}/LICENSE`);
-    const temporary = await fs.mkdtemp(path.join(blocksDirectory, `.aem-install-${name}-`));
+    const temporary = await fs.mkdtemp(containedPath(blocksDirectory, `.aem-install-${name}-`));
     try {
       for (const [file, text] of resources) {
         const relative = destinations.get(file);
@@ -665,7 +669,7 @@ export default function decorate(block) {
             }
             return match.replace(imported, local);
           }) : text;
-        const output = path.join(temporary, relative.slice(prefix.length));
+        const output = containedPath(temporary, relative.slice(prefix.length));
         // eslint-disable-next-line no-await-in-loop
         await fs.mkdir(path.dirname(output), { recursive: true });
         // eslint-disable-next-line no-await-in-loop
@@ -682,8 +686,8 @@ export default function decorate(block) {
       try {
         const options = { recursive: true, force: false, errorOnExist: true };
         await Promise.all((await fs.readdir(temporary)).map((entry) => fs.cp(
-          path.join(temporary, entry),
-          path.join(destination, entry),
+          containedPath(temporary, entry),
+          containedPath(destination, entry),
           options,
         )));
       } catch (error) {

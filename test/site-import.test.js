@@ -34,6 +34,12 @@ const xml = (paths) => `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0
 const page = (title) => `<div><h1>${title}</h1><div class="cards"><div><div><p>Editable card</p></div></div></div></div>`;
 
 describe('Existing EDS sitemap content import', () => {
+  it('ignores non-string imported file paths before reading baseline metadata', async () => {
+    for (const file of [[], ['index.html'], {}, null, undefined]) {
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await readImportedContent('/not-a-project', file), null);
+    }
+  });
   let root;
   let server;
   let source;

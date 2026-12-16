@@ -23,6 +23,7 @@ import { writeStarterContent } from '../create.cmd.js';
 import GitUtils from '../git-utils.js';
 import { validateRepository } from './StudioGitHub.js';
 import { readContentConfig } from '../content/content-shared.js';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 const ROUTE = '/.aem/cli/studio';
 const WORKER = fileURLToPath(new URL('./StudioSiteWorker.js', import.meta.url));
@@ -150,7 +151,7 @@ export default class StudioSites {
   async remember(directory, values = {}) {
     await this.initialize();
     const id = identifier(directory);
-    const file = path.join(this.directory, 'sites', `${id}.json`);
+    const file = containedPath(this.directory, 'sites', `${id}.json`);
     const old = await this.readRecord(file) || {};
     const record = {
       ...old,
@@ -174,16 +175,19 @@ export default class StudioSites {
   }
 
   // Registry records never contain tokens; endpoints are probed before reuse.
-  // eslint-disable-next-line class-methods-use-this
   async readRecord(file) {
-    const stat = await exists(file);
-    if (!stat) {
+    const root = containedPath(this.directory, 'sites');
+    const location = containedPath(root, path.relative(root, file));
+    const saved = await readLocalFile(location, 65536).catch((error) => {
+      if (error.code === 'ENOENT') {
+        return null;
+      }
+      throw error;
+    });
+    if (!saved) {
       return null;
     }
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65536) {
-      fail(403, 'A Studio site record is not a regular local metadata file.');
-    }
-    const record = JSON.parse(await fs.readFile(file, 'utf8'));
+    const record = JSON.parse(saved.data.toString('utf8'));
     if (!path.isAbsolute(record.directory || '') || record.id !== identifier(record.directory)
       || typeof record.lastOpened !== 'string') {
       fail(400, 'A Studio site record is invalid. Project files have not been changed.');
@@ -233,7 +237,7 @@ export default class StudioSites {
     const files = (await fs.readdir(path.join(this.directory, 'sites')))
       .filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     const sites = await Promise.all(files.map(async (file) => {
-      const record = await this.readRecord(path.join(this.directory, 'sites', file));
+      const record = await this.readRecord(containedPath(this.directory, 'sites', file));
       if (!record) {
         return null;
       }
@@ -343,7 +347,7 @@ export default class StudioSites {
       if (typeof body.id !== 'string' || !/^[a-f0-9]{64}$/.test(body.id)) {
         fail(400, 'Choose a known Studio site.');
       }
-      const record = await this.readRecord(path.join(this.directory, 'sites', `${body.id}.json`));
+      const record = await this.readRecord(containedPath(this.directory, 'sites', `${body.id}.json`));
       if (!record) {
         fail(404, 'This site is not in the local registry.');
       }
@@ -394,7 +398,7 @@ export default class StudioSites {
       if ((!runtime && !legacy && !(head && content)) || !git) {
         fail(400, 'Choose an EDS code project with a local Git repository. This action does not clone code.');
       }
-      const record = await this.readRecord(path.join(this.directory, 'sites', `${identifier(directory)}.json`));
+      const record = await this.readRecord(containedPath(this.directory, 'sites', `${identifier(directory)}.json`));
       if (record && (!source || source === record.source) && await this.online(record)) {
         await this.remember(directory);
         return { url: record.url, id: record.id };
@@ -449,7 +453,7 @@ export default class StudioSites {
    */
   githubDirectory(owner, repo) {
     validateRepository(owner, repo);
-    return path.join(this.directory, 'projects', repo);
+    return containedPath(this.directory, 'projects', repo);
   }
 
   /**
@@ -505,7 +509,7 @@ export default class StudioSites {
    */
   async running(directory) {
     await this.initialize();
-    const record = await this.readRecord(path.join(this.directory, 'sites', `${identifier(directory)}.json`));
+    const record = await this.readRecord(containedPath(this.directory, 'sites', `${identifier(directory)}.json`));
     return !!record && this.online(record);
   }
 

@@ -13,6 +13,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
 import { getFetch } from '../fetch-utils.js';
+import { containedPath, readLocalFile } from '../local-files.js';
 
 export const BLOCKS_UI_ORIGIN = 'https://gargadobe.github.io/blocks-ui';
 const LICENSE_URL = 'https://raw.githubusercontent.com/gargadobe/blocks-ui/main/LICENSE';
@@ -27,18 +28,17 @@ function fail(message) {
 }
 
 async function localText(root, relative) {
-  let file = await fs.realpath(root);
+  const directory = await fs.realpath(root);
+  containedPath(directory, relative);
+  let file = directory;
   for (const segment of relative.split('/')) {
-    file = path.join(file, segment);
+    file = containedPath(directory, path.relative(directory, file), segment);
     // eslint-disable-next-line no-await-in-loop
     if ((await fs.lstat(file)).isSymbolicLink()) {
       fail('source files must not be symbolic links.');
     }
   }
-  if ((await fs.stat(file)).size > LIMIT) {
-    fail('source file is too large.');
-  }
-  return fs.readFile(file, 'utf8');
+  return (await readLocalFile(file, LIMIT)).data.toString('utf8');
 }
 
 async function remoteText(url) {

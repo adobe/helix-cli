@@ -154,7 +154,7 @@ describe('Studio GitHub site setup', () => {
     routes['GET https://api.github.com/repos/octo/my-site/branches/main'] = json(200, {});
     const target = path.join(root, 'my-site');
     await github.clone('octo', 'my-site', target);
-    assert.deepEqual(gitCalls[0].args, ['clone', '--quiet', 'https://github.com/octo/my-site.git', target]);
+    assert.deepEqual(gitCalls[0].args, ['clone', '--quiet', '--', 'https://github.com/octo/my-site.git', target]);
     assert.ok(!gitCalls[0].args.join(' ').includes('token'));
     assert.equal(gitCalls[0].env.GIT_CONFIG_VALUE_0, `Authorization: Basic ${Buffer.from('x-access-token:token').toString('base64')}`);
   });

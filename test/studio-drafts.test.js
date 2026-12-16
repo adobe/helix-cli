@@ -36,6 +36,15 @@ describe('Studio drawn block versions', () => {
     await fs.remove(root);
   });
 
+  it('refuses to write draft metadata through a linked intermediate folder', async () => {
+    await block('promo');
+    const outside = path.join(root, 'external');
+    await fs.move(path.join(root, 'blocks/promo/_studio'), outside);
+    await fs.symlink(outside, path.join(root, 'blocks/promo/_studio'));
+    await assert.rejects(drafts.start('promo'), { status: 403 });
+    assert.equal(await fs.pathExists(path.join(outside, 'draft.json')), false);
+  });
+
   it('renames block identifiers without touching longer names or visible text', () => {
     assert.equal(
       renameTokens(".promo .promo-title, .promotion, .x-promo { } import '../promo/promo.js'", 'promo', 'promo-v2'),

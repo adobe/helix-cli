@@ -16,6 +16,7 @@ import rehypeParse from 'rehype-parse';
 import { select } from 'hast-util-select';
 import { textOf } from './StudioPages.js';
 import { contentDirectory } from '../content/studio-workspace.js';
+import { readLocalFile } from '../local-files.js';
 
 const BLOCK = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PAGE_TOOLS = ['create_page', 'open_page', 'save_page', 'push_to_da', 'eds_preview', 'publish_page'];
@@ -79,7 +80,13 @@ export default class StudioAgentArtifacts {
       try {
         if (kind === 'page') {
           const file = await this.studio.resolvePage(value);
-          const html = (await fs.lstat(file)).size <= 1024 * 1024 ? await fs.readFile(file, 'utf8') : '';
+          const html = await readLocalFile(file, 1024 * 1024)
+            .then(({ data }) => data.toString('utf8')).catch((error) => {
+              if (error.status === 413) {
+                return '';
+              }
+              throw error;
+            });
           const tree = unified().use(rehypeParse).parse(html);
           const heading = select('h1', tree) || select('title', tree);
           const state = await this.studio.eds.status(value);
@@ -146,12 +153,10 @@ export default class StudioAgentArtifacts {
     const files = await Promise.all(artifact.files.map(async (relative) => {
       const file = artifact.kind === 'page' ? await this.studio.resolvePage(artifact.path)
         : await this.studio.blocks.safePath(relative);
-      if ((await fs.lstat(file)).size > 1024 * 1024) {
-        throw Object.assign(Error('This artifact is too large to display as source.'), { status: 413 });
-      }
+      const { data } = await readLocalFile(file, 1024 * 1024);
       return {
         path: artifact.kind === 'page' ? `content/${relative}` : relative,
-        content: await fs.readFile(file, 'utf8'),
+        content: data.toString('utf8'),
       };
     }));
     return { files };
