@@ -11,7 +11,13 @@
  */
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
+import fs from 'fs';
+import os from 'os';
 import { resetContext } from '../src/fetch-utils.js';
+
+const studioDirectory = fs.mkdtempSync(resolve(os.tmpdir(), 'aem-studio-tests-'));
+const previousStudioHome = process.env.AEM_STUDIO_HOME;
+process.env.AEM_STUDIO_HOME = studioDirectory;
 
 // eslint-disable-next-line no-underscore-dangle
 global.__rootdir = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -22,5 +28,11 @@ export const mochaHooks = {
     // ensure keep-alive fetch contexts (and their sockets) don't keep the
     // process alive after the test suite has finished.
     await resetContext();
+    if (previousStudioHome === undefined) {
+      delete process.env.AEM_STUDIO_HOME;
+    } else {
+      process.env.AEM_STUDIO_HOME = previousStudioHome;
+    }
+    fs.rmSync(studioDirectory, { recursive: true, force: true });
   },
 };

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Studio test fixture</title></head>
+<body><div id="studio-workspace">
+  <form id="page-form"><input id="page-path"><button>Open</button></form>
+  <button id="save" disabled>Save locally</button><button id="reload" data-tip="Reload from disk">Reload latest</button>
+  <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button><span id="state"></span>
+  <div id="page-delivery"></div>
+  <span id="project-name"></span><code id="document-path"></code><span id="preview-state"></span>
+  <div id="workspace-notice" role="alert" hidden><span id="notice-message"></span><button id="dismiss-notice">Dismiss</button></div>
+  <nav role="tablist" class="rail">
+    <button role="tab" id="tab-pages" aria-controls="panel-pages">Workspace</button>
+    <button role="tab" id="tab-outline" aria-controls="panel-outline">Outline</button>
+    <button role="tab" id="tab-blocks" aria-controls="panel-blocks">Blocks</button>
+    <button role="tab" id="tab-ai" aria-controls="panel-ai">Ask AI</button>
+  </nav>
+  <aside class="sidebar">
+  <section id="panel-pages">
+    <button id="new-page-toggle">New page</button><button id="page-refresh">Refresh pages</button>
+    <form id="new-page-form" hidden>
+      <input id="new-page-path"><input type="checkbox" id="new-page-copy"><button>Create</button>
+    </form>
+    <input id="page-search"><span id="page-count"></span><p id="page-summary"></p><ul id="page-list"></ul>
+  </section>
+  <section id="panel-outline">
+    <button id="add-section">Add section</button><ol id="outline"></ol><div id="inspector" hidden></div>
+  </section>
+  <section id="panel-blocks">
+    <button id="new-block-toggle">New block</button>
+    <form id="new-block-form" hidden><input id="new-block-name"><button>Create</button></form>
+    <input id="block-search"><button id="block-refresh">Refresh</button>
+    <div id="block-filter"><button data-filter="all">All</button><button data-filter="project">Project</button><button data-filter="collection">Collection</button></div>
+    <p id="insert-target"><span></span></p><p id="block-feedback"></p><ul id="block-list"></ul>
+  </section>
+  <section role="tabpanel" id="panel-ai" hidden>
+    <h2 id="ai-heading" tabindex="-1">AI assistant</h2><span id="agent-connection"></span>
+    <span id="agent-current-page"></span>
+    <button id="agent-terminal" hidden>Continue in your terminal</button><button id="agent-disconnect" hidden>Disconnect agent</button><button id="ai-close">Close</button>
+    <div id="agent-workspace"><span id="agent-status"></span><button id="agent-refresh">Refresh agents</button><ul id="agent-list"></ul></div>
+    <div id="agent-conversation" hidden>
+      <div id="agent-log"></div>
+      <div id="agent-suggestions" hidden><div class="agent-suggestion-list"></div></div>
+      <div id="agent-ended" hidden><button id="agent-reconnect">Start new conversation</button><button id="agent-terminal-ended" hidden>Continue in your terminal</button><button id="agent-choose">Choose another agent</button></div>
+      <div id="agent-permissions"></div>
+      <form id="agent-form">
+        <div id="agent-context"><span data-chip="page"><code id="agent-page"></code></span><button type="button" id="agent-selection" hidden></button><button type="button" id="agent-draw" hidden>Draw a block</button></div>
+        <label><input id="agent-auto" type="checkbox"> Auto-approve</label><textarea id="agent-prompt"></textarea><button type="button" id="agent-stop" hidden>Stop</button><button id="agent-send">Send</button>
+      </form>
+    </div>
+  </section>
+  </aside>
+  <section class="pane">
+  <div id="format-bar"><button data-command="bold">Bold</button><button data-command="createLink">Add link</button><button data-command="removeFormat">Clear formatting</button><select id="format-block"><option value="">Text style</option><option value="h2">Heading 2</option></select></div>
+  <p id="status"></p><iframe id="document" sandbox="allow-same-origin allow-scripts"></iframe>
+  </section>
+  <button id="refresh-preview">Refresh preview</button>
+  <a id="open-preview" class="icon-button" target="_blank" rel="noopener" aria-label="Open local preview" hidden></a>
+  <div class="preview-context"></div><iframe id="preview"></iframe>
+  </div>
+  <script type="module">
+    window.model = {
+      html: '<!doctype html><html><head><title>Keep title</title><meta name="description" content="Keep metadata"></head><body><main><div><table><tr><th>Hero</th></tr><tr><td><p>Original</p></td></tr></table></div></main></body></html>',
+      revision: 'original',
+    };
+    window.deleted = false;
+    window.agents = [{ id: 'copilot', name: 'GitHub Copilot', command: 'copilot', installed: true, connectable: true },
+      { id: 'gemini', name: 'Gemini CLI', command: 'gemini', installed: false, connectable: true }];
+    window.agentState = window.parent.presetAgentState
+      ? structuredClone(window.parent.presetAgentState)
+      : { state: 'disconnected', agent: null, turn: 0, sequence: 0, events: [], permissions: [] };
+    window.blocks = [{
+      name: 'hero', title: 'Hero', description: 'Opening content', inProject: true,
+      inCollection: false, system: false, usage: [],
+    }];
+    window.blocksUI = [];
+    window.blockRequests = [];
+    window.pages = [{ path: new URL(location).searchParams.get('path'), title: 'Home', fragment: false }];
+    window.fetch = async (url, options) => {
+      if (window.offline) throw new TypeError('Network unavailable');
+      if (window.unreadableResponse) return { ok: false, status: 502, async json() { throw new SyntaxError('Not JSON'); } };
+      if (options?.method && window.requireToken && options.headers?.['x-aem-studio-token'] !== window.requireToken) {
+        return { ok: false, status: 401, async json() { return { message: 'Missing or invalid Studio session token.' }; } };
+      }
+      let body = window.model;
+      let ok = true;
+      const request = new URL(url, location.origin);
+      if (request.pathname.endsWith('/eds')) {
+        body = {
+          available: true,
+          ready: window.deliveryState?.synced ?? true,
+          revision: window.model.revision,
+          connected: true,
+          synced: true,
+          file: 'index.html',
+          daUrl: 'https://da.live/#/content-org/content-site',
+          previewOrigin: 'https://main--site--org.aem.page',
+          liveOrigin: 'https://main--site--org.aem.live',
+          ...window.deliveryState,
+        };
+      } else if (request.pathname.includes('/eds/')) {
+        window.edsCalls ||= [];
+        window.edsCalls.push({ action: request.pathname.split('/').pop(), body: JSON.parse(options.body) });
+        if (window.edsGate) await window.edsGate;
+        if (window.edsFailure) {
+          return { ok: false, status: 403, async json() { return { message: 'EDS permission denied.' }; } };
+        }
+        const origin = request.pathname.endsWith('/publish') ? 'https://main--site--org.aem.live' : 'https://main--site--org.aem.page';
+        body = { url: window.edsResultUrl || new URL(JSON.parse(options.body).path, origin).href, message: 'EDS updated.' };
+      } else if (request.pathname.endsWith('/session')) {
+        window.sessionRequests = (window.sessionRequests || 0) + 1;
+        body = { token: window.sessionToken || 'session-token', project: {
+          name: 'Craft <studio>', daUrl: 'https://da.live/#/content-org/content-site',
+        } };
+      } else if (request.pathname.endsWith('/agents')) {
+        ok = !window.agentFailure;
+        body = ok ? { agents: window.agents } : { message: 'Discovery failed' };
+      } else if (request.pathname.includes('/agent/')) {
+        if (request.pathname.endsWith('/drafts')) {
+          return { ok: true, async json() { return { drafts: [] }; } };
+        }
+        const proposed = options?.body ? JSON.parse(options.body) : {};
+        if (request.pathname.endsWith('/documents/pdf')) {
+          window.pdfRequest = proposed;
+          return { ok: true, async json() { return {
+            name: 'brief.pdf', totalPages: 1, pages: [{ number: 1, text: 'Enterprise AEM content' }],
+          }; } };
+        } else if (request.pathname.endsWith('/page-content')) {
+          window.pageContentRequest = proposed;
+          if (window.pageContentGate) await window.pageContentGate;
+          return { ok: true, async json() { return { html: proposed.html, blocks: ['hero'] }; } };
+        } else if (request.pathname.endsWith('/context')) {
+          window.editorContext = proposed;
+        } else if (request.pathname.includes('/actions/')) {
+          window.agentActionResults ||= [];
+          window.agentActionResults.push(proposed);
+          window.agentState.actions = [];
+        } else if (request.pathname.endsWith('/connect')) {
+          window.agentConnectRequest = proposed;
+          window.agentState.events = [];
+          window.agentState.turn = 0;
+          window.agentState.sequence = 0;
+          window.agentState.state = 'ready';
+          window.agentState.agent = proposed.agent;
+          window.agentState.images = window.agentImages !== false;
+          window.agentState.handoff = {
+            agent: proposed.agent, sessionId: 'ses-42', directory: '/sites/demo', command: 'cd /sites/demo && copilot --resume ses-42',
+          };
+        } else if (request.pathname.endsWith('/message')) {
+          window.sentPrompt = proposed;
+          window.agentState.state = 'working';
+          window.agentState.events.push({ sequence: 1, type: 'user', text: proposed.text },
+            { sequence: 2, type: 'assistant', text: '<img src=x onerror=bad()> Changed the page.' });
+        } else if (request.pathname.endsWith('/disconnect')) {
+          window.agentState.state = 'disconnected';
+        } else if (request.pathname.endsWith('/draw')) {
+          window.drawRequest = proposed;
+          window.agentState.state = 'working';
+          window.agentState.draft = proposed.name;
+          window.agentState.events.push({ sequence: 1, type: 'user', text: `Build the "${proposed.name}" block from my sketch.`, image: proposed.image });
+        } else if (request.pathname.includes('/draft/')) {
+          if (!options?.method) {
+            return { ok: true, async json() { return {
+              versions: [{ name: request.pathname.split('/').at(-1), label: 'Version 1', ready: true }],
+            }; } };
+          }
+          window.draftDecision = request.pathname;
+          if (window.draftFailure) {
+            ok = false;
+            body = { message: window.draftFailure };
+            return { ok, status: 409, async json() { return body; } };
+          }
+        } else if (request.pathname.endsWith('/auto')) {
+          window.agentAuto = proposed.enabled;
+          window.agentState.autoApprove = proposed.enabled;
+          if (proposed.enabled) {
+            window.agentState.permissions = [];
+          }
+        } else if (request.pathname.endsWith('/cancel')) {
+          window.agentCancelled = true;
+          window.agentState.cancelling = true;
+        } else if (request.pathname.endsWith('/permission')) {
+          window.agentApproval = proposed;
+          window.agentState.permissions = [];
+        }
+        body = structuredClone(window.agentState);
+        if (request.pathname.endsWith('/state') && window.holdAgentState) {
+          return new Promise((resolve) => {
+            window.releaseAgentState = () => resolve({ ok, async json() { return body; } });
+          });
+        }
+      } else if (request.pathname.endsWith('/developer/library')) {
+        if (window.libraryGate) await window.libraryGate;
+        body = window.library || { blocks: [] };
+      } else if (request.pathname.endsWith('/blocks')) {
+        if (options?.method === 'POST') {
+          const { name } = JSON.parse(options.body);
+          window.blocks.push({ name, title: name, inProject: true, inCollection: false, system: false, usage: [] });
+        }
+        window.blockRequests.push(request.searchParams.get('source'));
+        body = { blocks: request.searchParams.get('source') === 'blocks-ui' ? window.blocksUI : window.blocks, collectionError: null };
+      } else if (request.pathname.endsWith('/install')) {
+        window.installSource = JSON.parse(options.body).source;
+        const name = request.pathname.split('/').at(-2);
+        body = { ...window.blocksUI.find((block) => block.name === name), inProject: true, origin: 'blocks-ui' };
+        window.blocks.push(body);
+      } else if (request.pathname.endsWith('/sample')) {
+        window.sampleSource = JSON.parse(options.body).source;
+        const name = request.pathname.split('/').at(-2);
+        body = window.sampleSource === 'blocks-ui'
+          ? { html: '<div class="accordion"><div><div>Question</div><div>Answer</div></div></div>', source: 'blocks-ui' }
+          : { html: `<div class="${name}"><div><div><p>Inserted ${name}</p></div></div></div>` };
+      } else if (request.pathname.endsWith('/changes')) {
+        body = { content: window.changeState };
+      } else if (request.pathname.endsWith('/changes/diff')) {
+        body = window.conflictDiff || { before: '<main>Previous DA page</main>', after: window.model.html };
+      } else if (request.pathname.endsWith('/changes/content/review')) {
+        window.reviewedContent = JSON.parse(options.body);
+        body = { conflicts: window.conflictDiff ? ['index.html'] : [] };
+      } else if (request.pathname.endsWith('/changes/content/resolve')) {
+        window.resolvedContent = JSON.parse(options.body);
+        window.conflictDiff = null;
+        body = { message: 'Conflict resolved locally. Push again when ready.' };
+      } else if (request.pathname.endsWith('/changes/content/connect')) {
+        window.connectedContent = JSON.parse(options.body);
+        window.changeState.mode = 'http';
+        body = { message: 'Connected API-only DA publishing.' };
+      } else if (request.pathname.endsWith('/changes/publish/content')) {
+        window.publishedContent = JSON.parse(options.body);
+        window.deliveryState.synced = true;
+        body = { synced: true };
+      } else if (request.pathname.endsWith('/pages')) {
+        if (options?.method === 'POST') {
+          const proposed = JSON.parse(options.body);
+          window.model = { html: '<main><div><h1>New page</h1></div></main>', revision: 'new-page' };
+          window.pages.push({ path: proposed.path, title: 'New page' });
+          body = { path: proposed.path };
+        } else {
+          body = { pages: window.pages };
+          if (window.holdNextPageList) {
+            window.holdNextPageList = false;
+            const snapshot = structuredClone(body);
+            return new Promise((resolve) => {
+              window.releasePageList = () => resolve({ ok, async json() { return snapshot; } });
+            });
+          }
+        }
+      } else if (request.searchParams.get('path') === '/missing') {
+        ok = false;
+        body = { message: 'Local content page not found.' };
+      } else if (options?.method === 'DELETE') {
+        window.pages = window.pages.filter((page) => page.path !== request.searchParams.get('path'));
+        window.deleted = true;
+        body = { removed: true };
+      } else if (options?.method === 'PUT') {
+        const proposed = JSON.parse(options.body);
+        if (proposed.revision !== window.model.revision) {
+          ok = false;
+          body = { message: 'The file changed outside Studio. Reload latest before editing again.' };
+        } else {
+          window.model = { html: proposed.html, revision: 'saved' };
+          body = { revision: 'saved' };
+          window.savedToken = options.headers['x-aem-studio-token'];
+        }
+      }
+      return { ok, async json() { return body; } };
+    };
+    if (new URLSearchParams(window.location.search).has('developer')) {
+      document.body.dataset.developerTools = 'enabled';
+    }
+    await import('../src/studio.js');
+    window.ready = true;
+  </script>
+</body></html>

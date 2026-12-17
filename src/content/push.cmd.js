@@ -18,11 +18,12 @@ import {
   DaClient, getContentType, isSameDaAdmin, resolveDaAdmin,
 } from './da-api.js';
 import { getValidToken } from './da-auth.js';
+import { localMediaFile, toDaHtml } from './content-media.js';
 import {
-  CONTENT_DIR,
   CONTENT_IO_CONCURRENCY,
   readContentConfig,
 } from './content-shared.js';
+import { contentDirectory } from './studio-workspace.js';
 import {
   resolveSyncedOid,
   writeSyncedRef,
@@ -125,7 +126,16 @@ export default class PushCommand {
         const localPath = path.join(contentDir, ...daPath.split('/').filter(Boolean));
         const ext = daPath.split('.').pop();
         try {
-          const buffer = await fse.readFile(localPath);
+          let buffer = await fse.readFile(localPath);
+          if (ext === 'html') {
+            buffer = Buffer.from(await toDaHtml(buffer.toString('utf8'), {
+              page: daPath,
+              org,
+              site,
+              daAdmin: client.daAdmin,
+              available: async (media) => !!(await localMediaFile(contentDir, media)),
+            }));
+          }
           await client.putSource(org, site, daPath, buffer, getContentType(ext));
           log.info(`  ✓ ${daPath}`);
           return { ok: true };
@@ -188,7 +198,7 @@ export default class PushCommand {
 
   async run() {
     const { log } = this;
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     const { org, site, daAdmin: clonedFrom } = await readContentConfig(contentDir);
 
     const matrix = await git.statusMatrix({ fs, dir: contentDir });

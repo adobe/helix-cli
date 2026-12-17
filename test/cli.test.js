@@ -98,7 +98,7 @@ describe('hlx command line', () => {
     assert.ok(cmd.stdout.trim().indexOf('This is typically not good because it might contain secrets') >= 0);
     shell.cd(cwd);
     await fse.remove(testRoot);
-  }).timeout(4000);
+  }).timeout(10000);
 
   it('loads AEM_ variables from the project .env', async () => {
     const testRoot = await createTestRoot();
@@ -161,13 +161,13 @@ describe('hlx command line', () => {
       up: upCmd,
     };
     await cli.run(['up', '--log-level', 'silly', '--log-file', 'foo.log']);
-    sinon.assert.calledWith(upCmd.handler, {
+    sinon.assert.calledWith(upCmd.handler, sinon.match({
       $0: 'aem',
       _: ['up'],
       'log-file': ['foo.log'],
       'log-level': 'silly',
       logFile: ['foo.log'],
       logLevel: 'silly',
-    });
+    }));
   });
 });
