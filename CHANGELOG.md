@@ -1,3 +1,10 @@
+## [16.22.38](https://github.com/adobe/helix-cli/compare/v16.22.37...v16.22.38) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @adobe/helix-html2md to v2.2.7 ([#2853](https://github.com/adobe/helix-cli/issues/2853)) ([03b9551](https://github.com/adobe/helix-cli/commit/03b955126cd7213dca050f0a21974c8f40da4b64))
+
 ## [16.22.37](https://github.com/adobe/helix-cli/compare/v16.22.36...v16.22.37) (2026-12-16)
 
 
