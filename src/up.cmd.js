@@ -233,8 +233,9 @@ export default class UpCommand extends AbstractServerCommand {
     this._watcher = chokidar.watch(gitDir, {
       persistent: true,
       ignoreInitial: true,
-      // git's fsmonitor daemon creates a unix socket that fs.watch cannot watch
-      ignored: /fsmonitor--daemon/,
+      // git's fsmonitor daemon creates a unix socket that fs.watch cannot watch. Only match the
+      // last path segment, so that a parent directory with that name doesn't ignore everything.
+      ignored: /[/\\]fsmonitor--daemon[^/\\]*$/,
     });
 
     this._watcher.on('error', (err) => {
