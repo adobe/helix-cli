@@ -1,3 +1,10 @@
+## [16.22.42](https://github.com/adobe/helix-cli/compare/v16.22.41...v16.22.42) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @adobe/helix-html-pipeline to v6.35.2 ([#2858](https://github.com/adobe/helix-cli/issues/2858)) ([7f05334](https://github.com/adobe/helix-cli/commit/7f05334337bf30bcf7b7a74bda66a3a09f38c542))
+
 ## [16.22.41](https://github.com/adobe/helix-cli/compare/v16.22.40...v16.22.41) (2026-12-19)
 
 
