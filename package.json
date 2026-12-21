@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@adobe/fetch": "4.3.2",
-    "@adobe/helix-html-pipeline": "6.35.1",
+    "@adobe/helix-html-pipeline": "6.35.2",
     "@adobe/helix-html2md": "2.2.8",
     "@adobe/helix-log": "7.0.0",
     "@adobe/helix-shared-config": "12.0.0",
