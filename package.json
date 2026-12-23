@@ -44,10 +44,10 @@
   },
   "dependencies": {
     "@adobe/fetch": "4.3.2",
-    "@adobe/helix-html-pipeline": "6.35.2",
+    "@adobe/helix-html-pipeline": "6.35.4",
     "@adobe/helix-html2md": "2.2.8",
     "@adobe/helix-log": "7.0.0",
-    "@adobe/helix-shared-config": "12.0.0",
+    "@adobe/helix-shared-config": "12.0.1",
     "@adobe/helix-shared-git": "3.0.26",
     "@adobe/helix-shared-indexer": "2.2.13",
     "@adobe/helix-shared-process-queue": "3.1.9",
@@ -89,7 +89,7 @@
     "yargs": "18.2.0"
   },
   "devDependencies": {
-    "@adobe/eslint-config-helix": "3.0.35",
+    "@adobe/eslint-config-helix": "3.0.36",
     "@eslint/config-helpers": "0.7.0",
     "@semantic-release/changelog": "7.0.0",
     "@semantic-release/git": "11.0.1",
