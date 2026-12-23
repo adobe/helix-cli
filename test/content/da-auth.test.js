@@ -58,9 +58,37 @@ describe('getValidToken', () => {
         readJson: async () => tokenData,
       },
     });
+
     const log = makeLogger();
     const result = await getValidToken(log, undefined, TEST_PROJECT_DIR);
     assert.strictEqual(result, 'stored-token');
+  });
+
+  [null, { access_token: 'expired', expires_at: 1 }].forEach((stored) => {
+    it(`never opens a browser or callback server with ${stored ? 'expired' : 'missing'} noninteractive credentials`, async () => {
+      let opened = false;
+      const { getValidToken } = await esmock('../../src/content/da-auth.js', {
+        'fs-extra': {
+          ...fse,
+          pathExists: async () => !!stored,
+          readJson: async () => stored,
+        },
+        open: async () => {
+          opened = true;
+        },
+        'node:http': {
+          default: {
+            createServer() {
+              throw Error('A callback server must not start');
+            },
+          },
+        },
+      });
+      await assert.rejects(getValidToken(makeLogger(), undefined, TEST_PROJECT_DIR, {
+        interactive: false,
+      }), { status: 401 });
+      assert.equal(opened, false);
+    });
   });
 
   // Mock http so no real socket is bound and no real 5-minute timeout timer is

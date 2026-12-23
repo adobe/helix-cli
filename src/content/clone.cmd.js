@@ -27,6 +27,7 @@ import {
   CONTENT_IO_CONCURRENCY,
 } from './content-shared.js';
 import { writeSyncedRef, ensureGitIgnored } from './content-git.js';
+import { contentDirectory } from './studio-workspace.js';
 
 /**
  * @param {*} log logger with .warn
@@ -132,7 +133,7 @@ export default class CloneCommand {
     log.info(`Cloning content from da.live: ${org}/${site}${this._rootPath === '/' ? '' : ` @ ${this._rootPath}`}`);
 
     // 2. Ensure target path is available (do not create content/ until after file count is known)
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     if (await fse.pathExists(contentDir)) {
       if (!this._force) {
         throw new Error(`'${CONTENT_DIR}' already exists. Use --force to overwrite.`);
@@ -162,7 +163,9 @@ export default class CloneCommand {
 
     // 5. Prepare content directory and project .gitignore
     await fse.ensureDir(contentDir);
-    await ensureGitIgnored(this._dir, CONTENT_DIR);
+    if (contentDir === path.join(this._dir, CONTENT_DIR)) {
+      await ensureGitIgnored(this._dir, CONTENT_DIR);
+    }
 
     log.info('Downloading...');
 
@@ -233,6 +236,9 @@ export default class CloneCommand {
     }, { spaces: 2 });
 
     log.info(`\nDone. ${downloaded.length} file(s) downloaded${errors > 0 ? `, ${errors} error(s)` : ''}.`);
-    log.info(`Content saved to ./${CONTENT_DIR}/`);
+    log.info(`Content saved to ${contentDir}/`);
+    return {
+      org, site, downloaded: downloaded.length, errors,
+    };
   }
 }

@@ -113,12 +113,13 @@ export default class CLI {
   async initCommands() {
     if (!this._commands) {
       this._commands = {};
-      for (const cmd of ['up', 'hack', 'import']) {
+      for (const cmd of ['up', 'hack', 'import', 'create']) {
         if (!this._commands[cmd]) {
           // eslint-disable-next-line no-await-in-loop
           this._commands[cmd] = (await import(`./${cmd}.js`)).default();
         }
       }
+      this._commands.studio = (await import('./up.js')).default({ studio: true });
       if (!this._commands.content) {
         this._commands.content = (await import('./content/content.js')).default();
       }

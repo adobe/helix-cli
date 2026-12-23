@@ -1629,14 +1629,22 @@ describe('Helix Server - HTML Folder', () => {
       try {
         await project.start();
 
-        const response = await fetch(
-          `http://127.0.0.1:${project.server.port}/forms/../secret.json`,
+        let served = false;
+        let skipped = false;
+        // fetch normalizes /forms/../secret.json to a legitimate project-file request.
+        await project.server.serveHtmlFolderStaticFile(
+          { url: '/forms/../secret.json' },
+          {
+            sendFile(file, options, callback) {
+              served = true;
+              callback();
+            },
+          },
+          () => { skipped = true; },
+          '../secret.json',
         );
-        assert.notEqual(
-          response.status,
-          200,
-          'Should not serve files outside html-folder',
-        );
+        assert.equal(served, false, 'Should not serve files outside html-folder');
+        assert.equal(skipped, true);
       } finally {
         await project.stop();
       }

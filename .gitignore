@@ -1,5 +1,6 @@
 coverage
 coverage-browser
+/build/
 .nyc_output/
 node_modules/
 pipeline.log

@@ -22,8 +22,10 @@ import { asyncHandler, BaseServer } from './BaseServer.js';
 import LiveReload from './LiveReload.js';
 import { saveSiteTokenToFile } from '../config/config-utils.js';
 import { CONTENT_DIR } from '../content/content-shared.js';
+import { contentDirectory } from '../content/studio-workspace.js';
 import { renderContentHtml } from '../content/content-html-pipeline.js';
 import { resolveDaImsClientId, resolveDaImsScope, startDaLoginRedirect } from '../content/da-auth.js';
+import ContentStudio from './ContentStudio.js';
 
 const LOGIN_ROUTE = '/.aem/cli/login';
 const LOGIN_ACK_ROUTE = '/.aem/cli/login/ack';
@@ -60,6 +62,11 @@ export class HelixServer extends BaseServer {
 
   withLiveReload(value) {
     this._enableLiveReload = value;
+    return this;
+  }
+
+  withStudio(value) {
+    this._enableStudio = value;
     return this;
   }
 
@@ -128,8 +135,10 @@ export class HelixServer extends BaseServer {
 
     this.log.info(`Starting login process for : ${this._project.org}/${this._project.site}. Redirecting...`);
     this._loginState = crypto.randomUUID();
-    const loginUrl = `${this._project.siteLoginUrl}&state=${this._loginState}`;
-    res.status(302).set('location', loginUrl).send('');
+    const loginUrl = new URL(this._project.siteLoginUrl);
+    loginUrl.searchParams.set('redirect_uri', `${this.scheme}://localhost:${this.port}${LOGIN_ACK_ROUTE}`);
+    loginUrl.searchParams.set('state', this._loginState);
+    res.status(302).set('location', loginUrl.href).send('');
   }
 
   /**
@@ -200,10 +209,17 @@ export class HelixServer extends BaseServer {
         }
 
         this.withSiteToken(siteToken);
+        this._project.siteToken = siteToken;
         this._project.headHtml.setSiteToken(siteToken);
         this._project.metadataSheet?.setSiteToken(siteToken);
-        await saveSiteTokenToFile(siteToken);
+        try {
+          await saveSiteTokenToFile(siteToken, this._project.directory);
+        } catch (error) {
+          this.emit('site-token-error', error);
+          throw error;
+        }
         this.log.info('Site token received and saved to file.');
+        this.emit('site-token', siteToken);
 
         res.status(200)
           .set('cache-control', CACHE_CONTROL)
@@ -223,9 +239,15 @@ export class HelixServer extends BaseServer {
       return;
     }
 
+    if (this.studioImportPending) {
+      res.status(200).set('cache-control', CACHE_CONTROL).type('html')
+        .send('<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>AEM Studio</title><p>Signed in. Importing site content into your local workspace...</p></html>');
+      return;
+    }
+
     res.status(302)
       .set('cache-control', CACHE_CONTROL)
-      .set('location', '/')
+      .set('location', this._enableStudio ? '/.aem/cli/studio?path=/' : '/')
       .send('');
   }
 
@@ -436,7 +458,7 @@ export class HelixServer extends BaseServer {
     const ctx = new RequestContext(req, this._project);
     const { id } = ctx;
     const { log } = this;
-    const proxyUrl = new URL(this._project.proxyUrl);
+    const proxyUrl = this._project.proxyUrl ? new URL(this._project.proxyUrl) : null;
 
     const filePath = path.join(this._project.directory, ctx.path);
     if (path.relative(this._project.directory, filePath).startsWith('..')) {
@@ -473,7 +495,7 @@ export class HelixServer extends BaseServer {
     // try to serve static
     try {
       // Check content/ first — prefer local content checkout over proxy
-      const contentDir = path.join(this._project.directory, CONTENT_DIR);
+      const contentDir = contentDirectory(this._project.directory);
       const contentFilePath = path.join(contentDir, ctx.path);
       if (!path.relative(contentDir, contentFilePath).startsWith('..')) {
         try {
@@ -544,13 +566,15 @@ export class HelixServer extends BaseServer {
               // content already had its own <head> -- still merge in the local head.html
               htmlContent = htmlContent.replace(/<\/head>/i, `${headHtml}</head>`);
             }
-            const proxyPageUrl = new URL(ctx.url, proxyUrl);
-            for (const [key, value] of proxyUrl.searchParams.entries()) {
-              proxyPageUrl.searchParams.append(key, value);
+            if (proxyUrl) {
+              const proxyPageUrl = new URL(ctx.url, proxyUrl);
+              for (const [key, value] of proxyUrl.searchParams.entries()) {
+                proxyPageUrl.searchParams.append(key, value);
+              }
+              htmlContent = utils.injectMeta(htmlContent, {
+                'hlx:proxyUrl': proxyPageUrl.href,
+              });
             }
-            htmlContent = utils.injectMeta(htmlContent, {
-              'hlx:proxyUrl': proxyPageUrl.href,
-            });
             if (needsDaContentAuth) {
               htmlContent = utils.injectDaContentAuthScript(htmlContent, {
                 previewOrigin,
@@ -624,6 +648,11 @@ export class HelixServer extends BaseServer {
       }
     }
 
+    if (!proxyUrl) {
+      res.status(404).type('text').send('Local file not found.');
+      return;
+    }
+
     try {
       // use proxy
       const url = new URL(ctx.url, proxyUrl);
@@ -651,7 +680,19 @@ export class HelixServer extends BaseServer {
   }
 
   async setupApp() {
+    if (this._enableStudio && !['127.0.0.1', 'localhost', '::1'].includes(this.addr)) {
+      throw new Error('Studio requires a loopback bind address. Use --addr 127.0.0.1.');
+    }
     await super.setupApp();
+    if (this._enableStudio) {
+      const launcher = this._enableStudio === 'launcher';
+      const studio = new ContentStudio(this._project, this, { launcher });
+      studio.setup(this.app);
+      this.log.info('Local content Studio: /.aem/cli/studio?path=/');
+      if (launcher) {
+        return;
+      }
+    }
     if (this._enableLiveReload) {
       this._liveReload = new LiveReload(this.log);
       this._liveReload.withForwardBrowserLogs(this._forwardBrowserLogs);

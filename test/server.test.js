@@ -799,7 +799,7 @@ describe('Helix Server', () => {
     const cwd = await setupProject(path.join(__rootdir, 'test', 'fixtures', 'project'), testRoot);
     const project = new HelixProject()
       .withCwd(cwd)
-      .withHttpPort(3000)
+      .withHttpPort(0)
       .withProxyUrl('http://main--foo--bar.aem.page')
       .withSiteLoginUrl('https://admin.hlx.page/login/bar/foo/main?client_id=aem-cli&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2F.aem%2Fcli%2Flogin%2Fack&selectAccount=true');
 
@@ -870,9 +870,9 @@ describe('Helix Server', () => {
       assert.strictEqual(respContent.status, 200);
       assert.strictEqual(await respContent.text(), 'hello');
 
-      assert.strictEqual(await getSiteTokenFromFile(), siteToken);
+      assert.strictEqual(await getSiteTokenFromFile(cwd), siteToken);
     } finally {
-      await fs.rm(path.resolve(__rootdir, '.hlx'), { force: true, recursive: true });
+      await fs.rm(path.resolve(cwd, '.hlx'), { force: true, recursive: true });
       await project.stop();
     }
   });
@@ -881,7 +881,7 @@ describe('Helix Server', () => {
     const cwd = await setupProject(path.join(__rootdir, 'test', 'fixtures', 'project'), testRoot);
     const project = new HelixProject()
       .withCwd(cwd)
-      .withHttpPort(3000)
+      .withHttpPort(0)
       .withProxyUrl('http://main--foo--bar.aem.page')
       .withSiteLoginUrl('https://admin.hlx.page/login/bar/foo/main?client_id=aem-cli&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2F.aem%2Fcli%2Flogin%2Fack&selectAccount=true');
 
@@ -927,7 +927,7 @@ describe('Helix Server', () => {
     const cwd = await setupProject(path.join(__rootdir, 'test', 'fixtures', 'project'), testRoot);
     const project = new HelixProject()
       .withCwd(cwd)
-      .withHttpPort(3000)
+      .withHttpPort(0)
       .withProxyUrl('http://main--foo--bar.aem.page')
       .withSiteLoginUrl('https://admin.hlx.page/login/bar/foo/main?client_id=aem-cli&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2F.aem%2Fcli%2Flogin%2Fack&selectAccount=true');
 
