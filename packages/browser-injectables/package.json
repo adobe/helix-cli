@@ -19,7 +19,7 @@
     "@web/test-runner-playwright": "1.0.2",
     "@web/test-runner-junit-reporter": "1.0.2",
     "@web/test-runner-mocha": "1.1.1",
-    "playwright": "1.65.2"
+    "playwright": "1.66.0"
   },
   "dependencies": {
     "livereload-js": "4.0.3"
