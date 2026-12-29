@@ -1,3 +1,10 @@
+## [16.22.46](https://github.com/adobe/helix-cli/compare/v16.22.45...v16.22.46) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @adobe/helix-shared-config to v12.0.2 ([#2864](https://github.com/adobe/helix-cli/issues/2864)) ([ea38ed7](https://github.com/adobe/helix-cli/commit/ea38ed7c245eafb6838d07c82a2228e1faa04897))
+
 ## [16.22.45](https://github.com/adobe/helix-cli/compare/v16.22.44...v16.22.45) (2026-12-29)
 
 
