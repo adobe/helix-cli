@@ -815,6 +815,61 @@ describe('Integration test for up command with git worktrees', function suite() 
       await fse.remove(socketDir);
     }
   });
+
+  it('should watch the git directory when a parent directory name contains fsmonitor--daemon', async function test() {
+    if (process.platform === 'win32') {
+      this.skip();
+    }
+    const projectDir = path.resolve(testRoot, 'fsmonitor--daemon-demo', 'project');
+    await fse.copy(TEST_DIR, projectDir);
+    initGit(projectDir, 'https://github.com/adobe/dummy-foo.git');
+
+    // also keep the real socket entry out of the watch, in the same checkout
+    const socketDir = await fse.mkdtemp(path.join(os.tmpdir(), 'aem-'));
+    const socketServer = net.createServer();
+    await new Promise((resolve, reject) => {
+      socketServer.once('error', reject);
+      socketServer.listen(path.resolve(socketDir, 'f.ipc'), resolve);
+    });
+    await fse.move(
+      path.resolve(socketDir, 'f.ipc'),
+      path.resolve(projectDir, '.git', 'fsmonitor--daemon.ipc'),
+    );
+
+    const cmd = new UpCommand()
+      .withLiveReload(false)
+      .withDirectory(projectDir)
+      .withHttpPort(0);
+
+    try {
+      await new Promise((resolve, reject) => {
+        cmd
+          .on('started', async () => {
+            try {
+              // chokidar registers its watches asynchronously
+              await new Promise((r) => {
+                setTimeout(r, 500);
+              });
+              // eslint-disable-next-line no-underscore-dangle
+              const watched = Object.values(cmd._watcher.getWatched()).flat();
+              assert.ok(watched.includes('HEAD'), 'git HEAD should be watched');
+              assert.ok(!watched.includes('fsmonitor--daemon.ipc'), 'fsmonitor socket must not be watched');
+              await cmd.stop();
+            } catch (e) {
+              reject(e);
+            }
+          })
+          .on('stopped', resolve)
+          .run()
+          .catch(reject);
+      });
+    } finally {
+      await new Promise((resolve) => {
+        socketServer.close(resolve);
+      });
+      await fse.remove(socketDir);
+    }
+  });
 });
 
 describe('Integration test for up command with cache', function suite() {
