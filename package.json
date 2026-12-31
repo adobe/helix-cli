@@ -63,7 +63,7 @@
     "express-rate-limit": "8.7.6",
     "faye-websocket": "0.12.0",
     "fs-extra": "11.4.1",
-    "glob": "14.0.9",
+    "glob": "15.0.14",
     "hast-util-select": "6.0.5",
     "hast-util-to-html": "9.0.7",
     "http-proxy-agent": "9.1.0",
