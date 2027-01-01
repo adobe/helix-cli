@@ -36,6 +36,20 @@ export class HelixProject extends BaseProject {
     return this;
   }
 
+  withStudio(value) {
+    this._server.withStudio(value);
+    return this;
+  }
+
+  withLocal(value) {
+    this._local = value;
+    return this;
+  }
+
+  get local() {
+    return this._local;
+  }
+
   withForwardBrowserLogs(value) {
     this._server.withForwardBrowserLogs(value);
     return this;
@@ -180,7 +194,7 @@ export class HelixProject extends BaseProject {
   }
 
   async initHeadHtml() {
-    if (this.proxyUrl) {
+    if (this.proxyUrl || this.local) {
       this._headHtml = new HeadHtmlSupport({
         directory: this.directory,
         log: this.log,

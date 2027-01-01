@@ -190,7 +190,8 @@ export class DaClient {
    */
   async getSource(org, site, daPath) {
     const url = `${this.daAdmin}/source/${org}/${site}${daPath}`;
-    const res = await this.fetch(url, { headers: this.authHeader });
+    // Reset and conflict checks must see DA's current source, not the daemon's HTTP cache.
+    const res = await this.fetch(url, { headers: this.authHeader, cache: 'no-store' });
     if (res.status === 401) {
       throw new Error('Unauthorized: invalid or missing token');
     }
@@ -204,7 +205,7 @@ export class DaClient {
   }
 
   /**
-   * Uploads a file via PUT.
+   * Uploads a file using the DA Source API's multipart file contract.
    * @param {string} org
    * @param {string} site
    * @param {string} daPath
@@ -214,16 +215,18 @@ export class DaClient {
    */
   async putSource(org, site, daPath, buffer, contentType) {
     const url = `${this.daAdmin}/source/${org}/${site}${daPath}`;
+    const body = new FormData();
+    body.append('data', new Blob([buffer], { type: contentType }), daPath.split('/').pop());
     const res = await this.fetch(url, {
-      method: 'PUT',
-      headers: { ...this.authHeader, 'Content-Type': contentType },
-      body: buffer,
+      method: 'POST',
+      headers: this.authHeader,
+      body,
     });
     if (res.status === 401) {
       throw new Error('Unauthorized: invalid or missing token');
     }
     if (!res.ok) {
-      throw new Error(`PUT failed for ${daPath}: ${res.status} ${res.statusText}`);
+      throw new Error(`Upload failed for ${daPath}: ${res.status} ${res.statusText}`);
     }
     return res.json();
   }
@@ -245,6 +248,25 @@ export class DaClient {
       return true;
     }
     throw new Error(`DELETE failed for ${daPath}: ${res.status} ${res.statusText}`);
+  }
+
+  /**
+   * Checks whether a source file exists, without downloading it.
+   * @returns {Promise<boolean>}
+   */
+  async exists(org, site, daPath) {
+    const url = `${this.daAdmin}/source/${org}/${site}${daPath}`;
+    const res = await this.fetch(url, { method: 'HEAD', headers: this.authHeader });
+    if (res.status === 401) {
+      throw new Error('Unauthorized: invalid or missing token');
+    }
+    if (res.status === 404) {
+      return false;
+    }
+    if (!res.ok) {
+      throw new Error(`HEAD failed for ${daPath}: ${res.status} ${res.statusText}`);
+    }
+    return true;
   }
 
   /**

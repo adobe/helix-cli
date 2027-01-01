@@ -10,9 +10,9 @@
  * governing permissions and limitations under the License.
  */
 import fs from 'fs';
-import path from 'path';
 import git from 'isomorphic-git';
-import { CONTENT_DIR, readContentConfig } from './content-shared.js';
+import { readContentConfig } from './content-shared.js';
+import { contentDirectory } from './studio-workspace.js';
 import { resolveSyncedOid, countCommitsAhead } from './content-git.js';
 
 export default class StatusCommand {
@@ -28,11 +28,11 @@ export default class StatusCommand {
 
   async run() {
     const { log } = this;
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     const { org, site } = await readContentConfig(contentDir);
 
     log.info(`On da.live: ${org}/${site}`);
-    log.info(`Local content: ./${CONTENT_DIR}/\n`);
+    log.info(`Local content: ${contentDir}/\n`);
 
     const matrix = await git.statusMatrix({ fs, dir: contentDir });
 

@@ -432,14 +432,30 @@ describe('DaClient', () => {
       assert.deepStrictEqual(result, responseBody);
     });
 
-    it('sends PUT request', async () => {
-      let method;
+    it('uploads HTML as a multipart file without overriding the generated boundary', async () => {
+      let request;
       client.fetch = async (url, opts) => {
-        method = opts.method;
+        request = opts;
         return mockResponse(200, {});
       };
-      await client.putSource('org', 'repo', '/file.html', Buffer.from(''), 'text/html');
-      assert.strictEqual(method, 'PUT');
+      await client.putSource('org', 'repo', '/file.html', Buffer.from('<body>Hello</body>'), 'text/html');
+      assert.strictEqual(request.method, 'POST');
+      assert.deepStrictEqual(request.headers, { Authorization: 'Bearer test-token' });
+      const file = request.body.get('data');
+      assert.strictEqual(file.name, 'file.html');
+      assert.strictEqual(file.type, 'text/html');
+      assert.strictEqual(await file.text(), '<body>Hello</body>');
+    });
+
+    it('preserves binary uploads byte for byte', async () => {
+      const bytes = Buffer.from([0, 255, 13, 10, 128, 1]);
+      client.fetch = async (url, opts) => {
+        const file = opts.body.get('data');
+        assert.strictEqual(file.type, 'image/png');
+        assert.deepStrictEqual(Buffer.from(await file.arrayBuffer()), bytes);
+        return mockResponse(201, {});
+      };
+      await client.putSource('org', 'repo', '/media/hero.png', bytes, 'image/png');
     });
 
     it('calls correct source URL', async () => {
@@ -464,7 +480,7 @@ describe('DaClient', () => {
       client.fetch = async () => mockResponse(500, 'Error', false);
       await assert.rejects(
         () => client.putSource('org', 'repo', '/file.html', Buffer.from(''), 'text/html'),
-        /PUT failed/,
+        /Upload failed/,
       );
     });
   });

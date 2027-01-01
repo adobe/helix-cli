@@ -16,7 +16,8 @@ import git from 'isomorphic-git';
 import { diff3Merge } from 'node-diff3'; // eslint-disable-line import/no-unresolved
 import { DaClient } from './da-api.js';
 import { getValidToken } from './da-auth.js';
-import { CONTENT_DIR, readContentConfig } from './content-shared.js';
+import { readContentConfig } from './content-shared.js';
+import { contentDirectory } from './studio-workspace.js';
 
 /**
  * 3-way merge using diff3 algorithm.
@@ -68,7 +69,7 @@ export default class MergeCommand {
 
   async run() {
     const { log } = this;
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     const { org, site } = await readContentConfig(contentDir);
 
     // Find locally changed files via git

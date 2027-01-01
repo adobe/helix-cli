@@ -1,8 +1,10 @@
 build
 coverage
 logs
+junit
 test
 docs
+/demos/
 test-results.xml
 /*.tgz
 /.*

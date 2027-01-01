@@ -206,6 +206,34 @@ describe('PushCommand', () => {
       assert.ok(pushed.includes('/index.html'));
     });
 
+    it('uploads local media and references it from pages by absolute DA URL', async () => {
+      const contentDir = await setupContentDir(testRoot);
+      await fse.writeFile(path.join(contentDir, 'blog', 'media_1.png'), 'png');
+      const page = '<html><p><picture><img src="./media_1.png" alt="One"></picture></p></html>';
+      await fse.writeFile(path.join(contentDir, 'blog', 'post.html'), page);
+      await stageAllAndCommit(contentDir, 'add image');
+
+      const pushed = new Map();
+      const DaClientClass = createDaClientClass({ onPut: (p, buffer) => pushed.set(p, buffer) });
+      const mod = await esmock('../../src/content/push.cmd.js', {
+        '../../src/content/da-auth.js': { getValidToken: async () => 'token' },
+        '../../src/content/da-api.js': {
+          DaClient: DaClientClass,
+          getContentType: () => 'text/html',
+        },
+      });
+      const Push = mod.default;
+      await new Push(makeLogger()).withDirectory(testRoot).run();
+
+      assert.equal(pushed.get('/blog/media_1.png').toString(), 'png');
+      const daImage = 'https://content.da.live/myorg/mysite/blog/media_1.png';
+      assert.equal(
+        pushed.get('/blog/post.html').toString(),
+        `<html><p><picture><img src="${daImage}" alt="One"></picture></p></html>`,
+      );
+      assert.equal(await fse.readFile(path.join(contentDir, 'blog', 'post.html'), 'utf8'), page);
+    });
+
     it('deletes removed files from da.live', async () => {
       const contentDir = await setupContentDir(testRoot);
       await fse.remove(path.join(contentDir, 'index.html'));

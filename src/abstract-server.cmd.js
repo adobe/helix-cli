@@ -119,6 +119,12 @@ export class AbstractServerCommand extends AbstractCommand {
   async run() {
     await this.init();
     await this._project.start();
+    try {
+      await this.afterStart?.();
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
     this.emit('started', this);
     if (this._open) {
       await this.open(this._open);

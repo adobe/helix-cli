@@ -13,7 +13,8 @@ import fs from 'fs';
 import path from 'path';
 import fse from 'fs-extra';
 import git from 'isomorphic-git';
-import { CONTENT_DIR, CONFIG_FILE, GIT_AUTHOR } from './content-shared.js';
+import { CONFIG_FILE, GIT_AUTHOR } from './content-shared.js';
+import { contentDirectory } from './studio-workspace.js';
 
 export default class CommitCommand {
   constructor(logger) {
@@ -34,7 +35,7 @@ export default class CommitCommand {
 
   async run() {
     const { log } = this;
-    const contentDir = path.resolve(this._dir, CONTENT_DIR);
+    const contentDir = contentDirectory(this._dir);
     const configPath = path.join(contentDir, CONFIG_FILE);
 
     if (!await fse.pathExists(configPath)) {

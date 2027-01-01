@@ -39,6 +39,7 @@ describe('hlx up', () => {
   beforeEach(async () => {
     deleted = clearHelixEnv();
     mockUp = sinon.createStubInstance(UpCommand);
+    mockUp.withDirectory.returnsThis();
     mockUp.withOpen.returnsThis();
     mockUp.withTLS.returnsThis();
     mockUp.withLiveReload.returnsThis();
@@ -55,8 +56,15 @@ describe('hlx up', () => {
     mockUp.withHtmlFolder.returnsThis();
     mockUp.withHtmlMount.returnsThis();
     mockUp.withPreferPlainHtml.returnsThis();
+    mockUp.withStudio.returnsThis();
+    mockUp.withStudioLauncherFallback.returnsThis();
+    mockUp.withNew.returnsThis();
+    mockUp.withImportContent.returnsThis();
+    mockUp.withLocal.returnsThis();
     mockUp.run.returnsThis();
-    cli = (await new CLI().initCommands()).withCommandExecutor('up', mockUp);
+    cli = (await new CLI().initCommands())
+      .withCommandExecutor('up', mockUp)
+      .withCommandExecutor('studio', mockUp);
   });
 
   afterEach(() => {
@@ -73,6 +81,85 @@ describe('hlx up', () => {
     sinon.assert.calledWithExactly(mockUp.withHttpPort, undefined);
     sinon.assert.calledWith(mockUp.withOpen, '/');
     sinon.assert.calledOnce(mockUp.run);
+    sinon.assert.calledWithExactly(mockUp.withStudio, false);
+    sinon.assert.calledWithExactly(mockUp.withLocal, false);
+  });
+
+  it('enables the opt-in content Studio', async () => {
+    await cli.run(['up', '--studio']);
+    sinon.assert.calledWithExactly(mockUp.withStudio, true);
+    sinon.assert.calledWithExactly(mockUp.withOpen, '/.aem/cli/studio?path=/');
+  });
+
+  it('opens Studio with a short command on an available port without stopping other servers', async () => {
+    await cli.run(['studio']);
+    sinon.assert.calledWithExactly(mockUp.withStudio, true);
+    sinon.assert.calledWithExactly(mockUp.withStudioLauncherFallback, true);
+    sinon.assert.calledWithExactly(mockUp.withOpen, '/.aem/cli/studio?path=/');
+    sinon.assert.calledWithExactly(mockUp.withHttpPort, 0);
+    sinon.assert.calledWithExactly(mockUp.withKill, false);
+    sinon.assert.calledOnce(mockUp.run);
+  });
+
+  it('creates a project with the short command and preserves explicit server options', async () => {
+    await cli.run(['studio', '--new', 'my-site', '--port', '4321', '--no-open']);
+    sinon.assert.calledWithExactly(mockUp.withNew, 'my-site');
+    sinon.assert.calledWithExactly(mockUp.withStudio, true);
+    sinon.assert.calledWithExactly(mockUp.withHttpPort, 4321);
+    sinon.assert.calledWithExactly(mockUp.withOpen, false);
+  });
+
+  it('keeps the short command in Studio mode when the environment disables the up option', async () => {
+    process.env.AEM_STUDIO = 'false';
+    await cli.run(['studio']);
+    sinon.assert.calledWithExactly(mockUp.withStudio, true);
+    sinon.assert.calledWithExactly(mockUp.withOpen, '/.aem/cli/studio?path=/');
+  });
+
+  it('opens an explicit project folder and reads only that project token', async () => {
+    const root = await createTestRoot();
+    try {
+      const mockToken = `hlxtst_${new UnsecuredJWT({ email: 'test@example.com' }).encode()}`;
+      await saveSiteTokenToFile(mockToken, root);
+      await cli.run(['studio', root, '--local']);
+      sinon.assert.calledWithExactly(mockUp.withDirectory, root);
+      sinon.assert.calledWithExactly(mockUp.withStudioLauncherFallback, false);
+      sinon.assert.calledWithExactly(mockUp.withSiteToken, mockToken);
+      sinon.assert.calledWithExactly(mockUp.withLocal, true);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('creates a project with the default folder when --new has no value', async () => {
+    await cli.run(['up', '--studio', '--new']);
+    sinon.assert.calledWithExactly(mockUp.withNew, '');
+    sinon.assert.calledWithExactly(mockUp.withStudio, true);
+    sinon.assert.calledWithExactly(mockUp.withOpen, '/.aem/cli/studio?path=/');
+  });
+
+  it('passes a custom project folder and server options through --new', async () => {
+    await cli.run(['up', '--studio', '--new', 'my-site', '--port', '0']);
+    sinon.assert.calledWithExactly(mockUp.withNew, 'my-site');
+    sinon.assert.calledWithExactly(mockUp.withHttpPort, 0);
+  });
+
+  it('preserves explicit browser paths and --no-open with Studio', async () => {
+    await cli.run(['up', '--studio', '--open', '/']);
+    sinon.assert.calledWithExactly(mockUp.withOpen, '/');
+    mockUp.withOpen.resetHistory();
+    await cli.run(['up', '--studio', '--new', '--no-open']);
+    sinon.assert.calledWithExactly(mockUp.withOpen, false);
+  });
+
+  it('enables local-only development', async () => {
+    await cli.run(['up', '--local']);
+    sinon.assert.calledWithExactly(mockUp.withLocal, true);
+  });
+
+  it('passes explicit missing-content import to Studio', async () => {
+    await cli.run(['up', '--studio', '--import-content']);
+    sinon.assert.calledWithExactly(mockUp.withImportContent, true);
   });
 
   it('hlx up can use env', async () => {
@@ -88,13 +175,16 @@ describe('hlx up', () => {
   });
 
   it('hlx up reads token from .hlx-token', async () => {
+    const root = await createTestRoot();
+    const cwd = sinon.stub(process, 'cwd').returns(root);
     try {
       const mockToken = `hlxtst_${new UnsecuredJWT({ email: 'test@example.com' }).encode()}`;
       await saveSiteTokenToFile(mockToken);
       await cli.run(['up']);
       sinon.assert.calledWith(mockUp.withSiteToken, mockToken);
     } finally {
-      await fs.rm(path.resolve(__rootdir, '.hlx'), { recursive: true, force: true });
+      cwd.restore();
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 

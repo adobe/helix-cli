@@ -137,12 +137,12 @@ describe('cross-backend content copy', () => {
 
     const puts = [];
     nock(HOST_B)
-      .put(`/source/${ORG}/${SITE}/index.html`)
+      .post(`/source/${ORG}/${SITE}/index.html`)
       .reply((uri, body) => {
         puts.push({ uri, body });
         return [200, {}];
       })
-      .put(`/source/${ORG}/${SITE}/blog/post.html`)
+      .post(`/source/${ORG}/${SITE}/blog/post.html`)
       .reply((uri, body) => {
         puts.push({ uri, body });
         return [200, {}];
@@ -155,6 +155,7 @@ describe('cross-backend content copy', () => {
     assert.deepStrictEqual(
       puts.map((p) => p.uri).sort(),
       [`/source/${ORG}/${SITE}/blog/post.html`, `/source/${ORG}/${SITE}/index.html`],
+      JSON.stringify(log.logs),
     );
     assert.ok(log.logs.some((l) => l.msg.includes('skipping the conflict check')));
     assert.ok(log.logs.some((l) => l.msg.includes('2 added, 0 modified, 0 deleted')));
@@ -172,12 +173,12 @@ describe('cross-backend content copy', () => {
 
     const puts = [];
     nock(HOST_B)
-      .put(`/source/${ORG}/${SITE}/index.html`)
+      .post(`/source/${ORG}/${SITE}/index.html`)
       .reply((uri) => {
         puts.push(uri);
         return [200, {}];
       })
-      .put(`/source/${ORG}/${SITE}/blog/post.html`)
+      .post(`/source/${ORG}/${SITE}/blog/post.html`)
       .reply((uri) => {
         puts.push(uri);
         return [200, {}];
@@ -246,7 +247,7 @@ describe('cross-backend content copy', () => {
     nock(HOST_B)
       .head(`/source/${ORG}/${SITE}/index.html`)
       .reply(404)
-      .put(`/source/${ORG}/${SITE}/index.html`)
+      .post(`/source/${ORG}/${SITE}/index.html`)
       .reply((uri) => {
         puts.push(uri);
         return [200, {}];
@@ -276,7 +277,7 @@ describe('cross-backend content copy', () => {
     nock(HOST_A)
       .head(`/source/${ORG}/${SITE}/index.html`)
       .reply(404)
-      .put(`/source/${ORG}/${SITE}/index.html`)
+      .post(`/source/${ORG}/${SITE}/index.html`)
       .reply((uri) => {
         puts.push(uri);
         return [200, {}];
