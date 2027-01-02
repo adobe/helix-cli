@@ -222,6 +222,9 @@ window.LiveReloadOptions = {
     let fileName = pathname.substring(1);
     if (fileName.endsWith('/') || fileName === '') {
       fileName += 'index.html';
+    } else if (!search && !path.extname(fileName)) {
+      // Leave the path available for children and keep /page distinct from /page/.
+      fileName += '/.body';
     }
     if (search) {
       let qs = search.substring(1); // remove leading '?'

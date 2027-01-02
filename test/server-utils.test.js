@@ -248,6 +248,22 @@ describe('Utils Test', () => {
       await fse.remove(testRoot);
     };
 
+    it('caches an extensionless page alongside its children and directory index', async () => {
+      const root = await createTestRoot();
+      const urls = ['/blog', '/blog/post', '/blog/'].map((p) => `https://www.sample.com${p}`);
+      try {
+        for (const url of urls) {
+          // eslint-disable-next-line no-await-in-loop
+          await utils.writeToCache(url, root, { body: url, headers: {}, status: 200 }, console);
+        }
+        const reads = urls.map((url) => utils.getFromCache(url, root, console));
+        const entries = await Promise.all(reads);
+        assert.deepStrictEqual(entries.map((entry) => entry.body.toString()), urls);
+      } finally {
+        await fse.remove(root);
+      }
+    });
+
     it('write and read cache', async () => {
       await test('https://www.sample.com/index.html', {
         body: '<html><body>Hello World</body></html>',
